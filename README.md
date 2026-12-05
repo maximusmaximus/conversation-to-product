@@ -1,58 +1,38 @@
 # Conversation-to-Product
 
-**Merged pipeline** that turns a raw conversation or meeting transcript into:
-
-1. A structured, prioritized execution plan (from [conversation-to-plan](https://github.com/maximusmaximus/conversation-to-plan))
-2. Scaffolded product tooling and private implementation repos
-3. Working public **GitHub Pages demos** for every major component (inspired by [conversation-to-ship](https://github.com/maximusmaximus/conversation-to-ship))
+**Fully agentic pipeline** that turns conversations into plans, private tooling, and public demos — with MCP, Hermes agent, Telegram onboarding, and live Pair/History views.
 
 ## Simple Explanation
 
-You have a long planning conversation.  
-This system produces:
+Start in Telegram or with a transcript. Get a pairing code. Paste it into the Pair view to watch your project build in real time. Browse history, share summaries, and run everything with Hermes or Grokbot.
 
-- The full prioritized plan with timeline, key quotes, and ready-to-use agent prompts
-- Private tooling repos (Hermes skills, Grokbot routines, implementation details discussed in the conversation)
-- Public GitHub Pages demos so each piece has a live, interactive showcase
+## Features
 
-One meta-skill for Hermes. One prompt pack for Grokbot. Full end-to-end from talk to demo.
+- Full MCP tool support
+- Custom Hermes agent (soul + skills) ready to run
+- Telegram onboarding with buttons
+- Pairing code → Pair view with live status
+- History of all projects
+- Mobile + desktop responsive UI
+- Shareable plans, summaries, and files
+- Smoke + e2e tests and best practices
 
-## Pipeline
+## Main Grokbot Prompt
 
-```
-Transcript
-    ↓
-Structured Plan (priorities, day-by-day, quotes, prompts)
-    ↓
-Product Scaffolding + Private Tooling Repos
-    ↓
-Public GitHub Pages Demos for each repo/component
-```
+See `grokbot/main-prompt.md`.
 
-## How to Use
+## Hermes Agent
 
-### Hermes Skill
-Load `hermes/SKILL.md` and say:  
-> Turn this transcript into a product plan, scaffolding, and demos by [date].
+Load from `hermes/` (soul.md + skills).
 
-### Grokbot
-Use the prompts in `grokbot/prompts.md` for each stage.
+## Live Views
 
-### Manual
-Follow `PROCESS.md`.
+- [Pair View](https://maximusmaximus.github.io/conversation-to-product/pair.html)
+- [History](https://maximusmaximus.github.io/conversation-to-product/history.html)
+- [Portal](https://maximusmaximus.github.io/conversation-to-product/)
 
-## Related Repos
+Enable GitHub Pages on the `docs/` folder.
 
-- [conversation-to-plan](https://github.com/maximusmaximus/conversation-to-plan) — planning layer
-- [conversation-to-ship](https://github.com/maximusmaximus/conversation-to-ship) — shipping & deploy layer
+---
 
-## Example
-
-The 1-bit audio format conversation was the seed that created both original toolkits. This repo shows how they combine into a full product pipeline with demos.
-
-## Live Demo Portal
-
-Once GitHub Pages is enabled, the portal lives at:  
-https://maximusmaximus.github.io/conversation-to-product/
-
-MIT License.
+MIT licensed. Built with the best practices from conversation-to-ship and conversation-to-plan.

@@ -1,0 +1,11 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Smoke tests
+        run: python tests/smoke_test.py
+      - name: Zero-leak scan (placeholder)
+        run: echo "Run security scan here following conversation-to-ship patterns"

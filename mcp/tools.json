@@ -1,0 +1,29 @@
+{
+  "tools": [
+    {
+      "name": "create_plan",
+      "description": "Generate structured plan from transcript",
+      "inputSchema": {"type": "object", "properties": {"transcript": {"type": "string"}, "deadline": {"type": "string"}}}
+    },
+    {
+      "name": "scaffold_private_repo",
+      "description": "Scaffold a private tooling repository",
+      "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "description": {"type": "string"}}}
+    },
+    {
+      "name": "generate_demo",
+      "description": "Generate GitHub Pages demo for a component",
+      "inputSchema": {"type": "object", "properties": {"component": {"type": "string"}, "content": {"type": "string"}}}
+    },
+    {
+      "name": "update_status",
+      "description": "Update project status for pairing view",
+      "inputSchema": {"type": "object", "properties": {"pairing_code": {"type": "string"}, "status": {"type": "string"}, "progress": {"type": "number"}}}
+    },
+    {
+      "name": "list_history",
+      "description": "List past projects",
+      "inputSchema": {"type": "object", "properties": {}}
+    }
+  ]
+}

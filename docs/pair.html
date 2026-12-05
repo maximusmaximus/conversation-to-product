@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pair - Conversation-to-Product</title>
+  <style>
+    body { font-family: system-ui; max-width: 900px; margin: 20px auto; padding: 20px; background: #0f172a; color: #e2e8f0; }
+    .card { background: #1e293b; padding: 20px; border-radius: 12px; margin: 16px 0; }
+    input, button { padding: 12px; font-size: 16px; border-radius: 8px; border: none; width: 100%; margin: 8px 0; }
+    button { background: #38bdf8; color: #0f172a; font-weight: bold; cursor: pointer; }
+    .status { font-size: 1.2em; }
+    @media (max-width: 600px) { body { padding: 10px; } }
+  </style>
+</head>
+<body>
+  <h1>Pair View</h1>
+  <div class="card">
+    <p>Paste the pairing code from Telegram:</p>
+    <input id="code" placeholder="CTP-XXXXXX" />
+    <button onclick="pair()">Connect & Show Progress</button>
+  </div>
+  <div class="card" id="progress" style="display:none;">
+    <h2>Project Status</h2>
+    <div class="status" id="status">Waiting...</div>
+    <p>Progress: <span id="percent">0</span>%</p>
+    <div id="details"></div>
+  </div>
+  <script>
+    function pair() {
+      const code = document.getElementById('code').value;
+      if (!code) return;
+      document.getElementById('progress').style.display = 'block';
+      document.getElementById('status').textContent = 'Connected to ' + code;
+      // In real implementation, poll status via API or MCP
+      document.getElementById('percent').textContent = '15';
+      document.getElementById('details').innerHTML = '<p>Planning complete. Scaffolding private repos...</p>';
+    }
+  </script>
+</body>
+</html>
