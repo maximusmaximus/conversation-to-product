@@ -26,3 +26,23 @@ jobs:
         run: python tests/smoke_test.py
       - name: Run Python unit test suite
         run: python -m unittest discover -s tests -p "test_*.py" -v
+
+  worker-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - name: Install Worker dependencies
+        run: npm ci
+      - name: Typecheck Cloudflare Worker
+        run: npm run typecheck
+      - name: Run Cloudflare Workers runtime tests
+        run: npm test
