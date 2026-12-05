@@ -38,6 +38,11 @@ REQUIRED_FILES = [
     "docs/index.html",
     "docs/pair.html",
     "docs/history.html",
+    "docs/share.html",
+    "docs/ci-pulse.html",
+    "docs/config.json",
+    "docs/assets/styles.css",
+    "docs/assets/c2p-client.js",
     "scripts/security_scan.py",
     "scripts/pipeline_cli.py",
     ".github/workflows/ci.yml",
@@ -132,6 +137,7 @@ def validate_repository(root: Path) -> List[str]:
                     or href.startswith("#")
                     or href.startswith("mailto:")
                     or href.startswith("javascript:")
+                    or "${" in href
                 ):
                     continue
                 target_path = href.split("?", 1)[0].split("#", 1)[0]

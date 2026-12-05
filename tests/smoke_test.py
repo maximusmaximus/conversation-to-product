@@ -32,6 +32,11 @@ def test_docs_exist():
     assert (ROOT / "docs/index.html").exists()
     assert (ROOT / "docs/pair.html").exists()
     assert (ROOT / "docs/history.html").exists()
+    assert (ROOT / "docs/share.html").exists()
+    assert (ROOT / "docs/ci-pulse.html").exists()
+    cfg = json.loads((ROOT / "docs/config.json").read_text(encoding="utf-8"))
+    assert cfg.get("apiBaseUrl", "").startswith("https://")
+    assert cfg.get("prPolicy") == "pr-only-review-required"
 
 
 def test_repo_validation_passes():

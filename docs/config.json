@@ -1,0 +1,7 @@
+{
+  "apiBaseUrl": "https://conversation-to-product-api.maxinfeld-artshow.workers.dev",
+  "mcpEndpoint": "https://conversation-to-product-api.maxinfeld-artshow.workers.dev/mcp",
+  "githubRepo": "maximusmaximus/conversation-to-product",
+  "portalBaseUrl": "https://maximusmaximus.github.io/conversation-to-product/",
+  "prPolicy": "pr-only-review-required"
+}
