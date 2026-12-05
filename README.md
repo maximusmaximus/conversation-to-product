@@ -2,6 +2,10 @@
 
 **Fully agentic pipeline** that turns conversations into plans, private tooling, and public demos — with MCP, Hermes agent, Telegram onboarding, and live Pair/History views.
 
+**Live Portal:** https://maximusmaximus.github.io/conversation-to-product/  
+**Pair View:** https://maximusmaximus.github.io/conversation-to-product/pair.html  
+**History:** https://maximusmaximus.github.io/conversation-to-product/history.html
+
 ## Simple Explanation
 
 Start in Telegram or with a transcript. Get a pairing code. Paste it into the Pair view to watch your project build in real time. Browse history, share summaries, and run everything with Hermes or Grokbot.
