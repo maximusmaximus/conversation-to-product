@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CI Pulse — User-Powered Workflow Development</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <a class="brand" href="index.html">
+        <div class="brand-mark">C2P</div>
+        <div>
+          <h1>CI Pulse &amp; Workflow PRs</h1>
+          <div class="brand-sub">Every user session feeds anonymized signals into PR-only CI improvements</div>
+        </div>
+      </a>
+      <nav class="nav" aria-label="Primary Navigation">
+        <a class="nav-link" href="index.html">Portal</a>
+        <a class="nav-link" href="pair.html">Pair View</a>
+        <a class="nav-link" href="history.html">History</a>
+        <a class="nav-link" href="share.html?id=1bit-audio-gtm">Share View</a>
+        <a class="nav-link active" href="ci-pulse.html">CI Pulse</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <div class="pill-row">
+        <span class="pill emerald">PR-Only Review Policy</span>
+        <span class="pill cyan">Cloudflare D1 Live Telemetry</span>
+        <span class="pill violet">Zero-Leak Edge Scrubbing</span>
+      </div>
+      <h2>Every user strengthens the CI strategy. Every improvement lands as a PR.</h2>
+      <p>
+        Live telemetry from Portal, Pair View, Share View, CLI, Telegram, and MCP aggregates on Cloudflare Workers, clusters recurring friction or user ideas, and drives our GitHub Actions Dogfood Runner to submit Pull Requests for human review.
+      </p>
+    </section>
+
+    <div class="grid-4" style="margin-bottom:18px;">
+      <div class="stat-box">
+        <div class="stat-label">Total Signals</div>
+        <div class="stat-value" id="m-total">--</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Signals (24h)</div>
+        <div class="stat-value" id="m-24h">--</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Actionable Friction</div>
+        <div class="stat-value" id="m-actionable">--</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Anonymous Sessions</div>
+        <div class="stat-value" id="m-sessions">--</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <section class="card">
+        <h2>Queued &amp; Active CI Proposals</h2>
+        <p class="dim" style="margin-top:0;">Automatically fingerprinted from user usage &amp; friction signals on Cloudflare D1.</p>
+        <div id="proposals-list">Loading proposals...</div>
+      </section>
+
+      <div>
+        <section class="card">
+          <h2>Workflow Development Pull Requests</h2>
+          <p class="dim" style="margin-top:0;">Live Pull Requests from <code>maximusmaximus/conversation-to-product</code>.</p>
+          <div id="prs-list">Loading GitHub PRs...</div>
+        </section>
+
+        <section class="card">
+          <h3>Submit a Workflow Improvement Signal</h3>
+          <form id="signal-form">
+            <div class="grid-2" style="margin-bottom:10px;">
+              <div>
+                <label class="field-label" for="sig-surface">Surface</label>
+                <select id="sig-surface">
+                  <option value="portal">Portal</option>
+                  <option value="pair">Pair View</option>
+                  <option value="history">History</option>
+                  <option value="share">Share View</option>
+                  <option value="mcp">MCP Tools</option>
+                  <option value="cli">CLI / Scripts</option>
+                  <option value="telegram">Telegram Bot</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="sig-category">Category</label>
+                <select id="sig-category">
+                  <option value="ui">UI / UX</option>
+                  <option value="friction">Friction</option>
+                  <option value="prompt">Prompts / Skills</option>
+                  <option value="mcp">MCP Schema</option>
+                  <option value="ci">CI / Tests</option>
+                  <option value="bug">Bug</option>
+                </select>
+              </div>
+            </div>
+            <div style="margin-bottom:10px;">
+              <label class="field-label" for="sig-summary">Improvement Idea or Friction Note</label>
+              <textarea id="sig-summary" style="min-height:84px;" placeholder="e.g. Add keyboard shortcut Enter-to-connect in Pair View and verify it in smoke tests..."></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Queue Signal for Next CI PR</button>
+          </form>
+          <div id="sig-status" class="hidden"></div>
+        </section>
+      </div>
+    </div>
+
+    <footer class="footer-ci">
+      <div id="telemetry-footer" class="row"></div>
+      <div>Cloudflare Cron + GitHub Actions Dogfood Runner &bull; Zero direct commits to main</div>
+    </footer>
+  </div>
+
+  <script src="assets/c2p-client.js"></script>
+  <script>
+    C2P.bindGlobalErrorTelemetry("ci_pulse");
+    C2P.mountTelemetryToggle("telemetry-footer");
+
+    async function loadDigest() {
+      const res = await C2P.apiFetch("/api/ci/digest");
+      if (!res.ok || !res.data) {
+        document.getElementById("proposals-list").innerHTML = '<div class="alert warn">Could not reach Cloudflare CI digest endpoint.</div>';
+        return;
+      }
+      const m = res.data.metrics || {};
+      document.getElementById("m-total").textContent = String(m.total_signals ?? 0);
+      document.getElementById("m-24h").textContent = String(m.signals_last_24h ?? 0);
+      document.getElementById("m-actionable").textContent = String(m.actionable_signals ?? 0);
+      document.getElementById("m-sessions").textContent = String(m.unique_sessions_total ?? 0);
+
+      const props = res.data.proposals || [];
+      if (props.length === 0) {
+        document.getElementById("proposals-list").innerHTML =
+          '<div class="list-item muted">No friction proposals queued yet. Use the portal or submit a signal to see CI triage in action!</div>';
+        return;
+      }
+      document.getElementById("proposals-list").innerHTML = props
+        .map(
+          (p) => `<div class="list-item">
+            <div class="row" style="justify-content:space-between;">
+              <div>
+                <span class="pill ${p.severity === "error" ? "rose" : p.severity === "warn" ? "amber" : "cyan"}">${C2P.escapeHtml(p.severity)}</span>
+                <span class="pill violet" style="margin-left:4px;">${C2P.escapeHtml(p.surface)}</span>
+                <span class="pill emerald" style="margin-left:4px;">${C2P.escapeHtml(p.status)}</span>
+              </div>
+              <span class="dim">${C2P.escapeHtml(p.signal_count)}x &bull; ${C2P.escapeHtml(p.fingerprint)}</span>
+            </div>
+            <div style="font-weight:700;margin-top:8px;">${C2P.escapeHtml(p.title)}</div>
+            <div class="muted" style="font-size:13px;margin-top:4px;">${C2P.escapeHtml(p.recommendation)}</div>
+            <div class="dim" style="margin-top:6px;">Target files: ${(p.target_files || []).map((f) => `<code>${C2P.escapeHtml(f)}</code>`).join(", ")}</div>
+            ${p.pr_url ? `<div style="margin-top:6px;"><a href="${C2P.escapeHtml(p.pr_url)}" target="_blank" rel="noopener">View Pull Request &rarr;</a></div>` : ""}
+          </div>`
+        )
+        .join("");
+    }
+
+    async function loadPullRequests() {
+      const cfg = await C2P.loadConfig();
+      const box = document.getElementById("prs-list");
+      try {
+        const res = await fetch(`https://api.github.com/repos/${cfg.githubRepo}/pulls?state=all&per_page=8`);
+        if (!res.ok) throw new Error("GitHub API status " + res.status);
+        const prs = await res.json();
+        if (!Array.isArray(prs) || prs.length === 0) {
+          box.innerHTML = '<div class="list-item muted">No pull requests found yet.</div>';
+          return;
+        }
+        box.innerHTML = prs
+          .map((pr) => {
+            const stateLabel = pr.merged_at ? "merged" : pr.state;
+            const pillClass = pr.merged_at ? "violet" : pr.state === "open" ? "emerald" : "amber";
+            return `<div class="list-item">
+              <div class="row" style="justify-content:space-between;">
+                <a href="${C2P.escapeHtml(pr.html_url)}" target="_blank" rel="noopener"><strong>#${C2P.escapeHtml(pr.number)} ${C2P.escapeHtml(pr.title)}</strong></a>
+                <span class="pill ${pillClass}">${C2P.escapeHtml(stateLabel)}</span>
+              </div>
+              <div class="dim" style="margin-top:4px;">Updated ${C2P.escapeHtml(C2P.formatDate(pr.updated_at))}</div>
+            </div>`;
+          })
+          .join("");
+      } catch {
+        box.innerHTML = `<div class="list-item muted">View all workflow PRs directly on <a href="https://github.com/${C2P.escapeHtml(cfg.githubRepo)}/pulls" target="_blank" rel="noopener">GitHub &rarr;</a></div>`;
+      }
+    }
+
+    document.getElementById("signal-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const summary = document.getElementById("sig-summary").value.trim();
+      const surface = document.getElementById("sig-surface").value;
+      const category = document.getElementById("sig-category").value;
+      const out = document.getElementById("sig-status");
+      if (summary.length < 6) return;
+
+      const res = await C2P.sendSignal(
+        {
+          signal_type: "user_suggestion",
+          surface,
+          severity: "suggestion",
+          category,
+          summary,
+        },
+        { force: true }
+      );
+      document.getElementById("sig-summary").value = "";
+      out.className = "alert success";
+      out.textContent = res && res.fingerprint
+        ? `Queued proposal ${res.fingerprint}! Refreshing live CI digest...`
+        : "Signal submitted.";
+      loadDigest();
+    });
+
+    loadDigest();
+    loadPullRequests();
+  </script>
+</body>
+</html>

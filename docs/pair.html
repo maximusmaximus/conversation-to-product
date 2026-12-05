@@ -1,41 +1,339 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pair - Conversation-to-Product</title>
-  <style>
-    body { font-family: system-ui; max-width: 900px; margin: 20px auto; padding: 20px; background: #0f172a; color: #e2e8f0; }
-    .card { background: #1e293b; padding: 20px; border-radius: 12px; margin: 16px 0; }
-    input, button { padding: 12px; font-size: 16px; border-radius: 8px; border: none; width: 100%; margin: 8px 0; }
-    button { background: #38bdf8; color: #0f172a; font-weight: bold; cursor: pointer; }
-    .status { font-size: 1.2em; }
-    @media (max-width: 600px) { body { padding: 10px; } }
-  </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pair View — Conversation-to-Product</title>
+  <link rel="stylesheet" href="assets/styles.css" />
 </head>
 <body>
-  <h1>Pair View</h1>
-  <div class="card">
-    <p>Paste the pairing code from Telegram:</p>
-    <input id="code" placeholder="CTP-XXXXXX" />
-    <button onclick="pair()">Connect & Show Progress</button>
+  <div class="container">
+    <header class="topbar">
+      <a class="brand" href="index.html">
+        <div class="brand-mark">C2P</div>
+        <div>
+          <h1>Pair View</h1>
+          <div class="brand-sub">Live progress tracker powered by Cloudflare Workers &amp; D1</div>
+        </div>
+      </a>
+      <nav class="nav" aria-label="Primary Navigation">
+        <a class="nav-link" href="index.html">Portal</a>
+        <a class="nav-link active" href="pair.html">Pair View</a>
+        <a class="nav-link" href="history.html">History</a>
+        <a class="nav-link" href="share.html?id=1bit-audio-gtm">Share View</a>
+        <a class="nav-link" href="ci-pulse.html">CI Pulse</a>
+      </nav>
+    </header>
+
+    <section class="card">
+      <h2>Connect Pairing Code</h2>
+      <p class="muted" style="margin-top:0;">
+        Paste your <code>CTP-XXXXXX</code> code from Telegram, Hermes, Grokbot, or the Portal.
+      </p>
+      <form id="pair-form" class="row">
+        <div style="flex:1;min-width:220px;">
+          <input type="text" id="code-input" placeholder="CTP-1BIT01" aria-label="Pairing code" />
+        </div>
+        <button type="submit" class="btn btn-primary" id="connect-btn">Connect &amp; Watch Live</button>
+        <button type="button" class="btn btn-secondary" id="try-seed-btn">Try CTP-1BIT01</button>
+      </form>
+      <div id="pair-alert" class="hidden"></div>
+    </section>
+
+    <section id="project-panel" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <div class="pill-row">
+              <span class="pill cyan" id="p-code-pill">CTP-XXXXXX</span>
+              <span class="pill emerald" id="p-status-pill">planning</span>
+              <span class="pill violet" id="p-source-pill">portal</span>
+            </div>
+            <h2 id="p-title" style="margin-bottom:4px;">Loading...</h2>
+            <div class="muted" id="p-summary"></div>
+          </div>
+          <div class="row">
+            <button type="button" class="btn btn-secondary btn-sm" id="copy-code-btn">Copy Code</button>
+            <a class="btn btn-primary btn-sm" id="open-share-btn" href="share.html">Public Share View</a>
+          </div>
+        </div>
+
+        <div class="progress-track">
+          <div class="progress-fill" id="p-progress-bar" style="width:0%;"></div>
+        </div>
+        <div class="row" style="justify-content:space-between;">
+          <span>Progress: <strong id="p-percent">0</strong>%</span>
+          <span class="dim" id="p-updated">Updated --</span>
+        </div>
+
+        <div class="stepper" id="p-stepper">
+          <div class="step-item" data-stage="planning">1. Planning</div>
+          <div class="step-item" data-stage="prioritizing">2. Priorities</div>
+          <div class="step-item" data-stage="scaffolding">3. Private Tooling</div>
+          <div class="step-item" data-stage="demos">4. Public Demos</div>
+          <div class="step-item" data-stage="testing">5. Smoke Tests</div>
+          <div class="step-item" data-stage="complete">6. Complete</div>
+        </div>
+
+        <div class="row" style="margin-top:12px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="advance-stage-btn">Advance Pipeline Stage</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="refresh-now-btn">Refresh Now</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <section class="card">
+          <h3>Live Timeline</h3>
+          <div id="p-events"></div>
+        </section>
+
+        <section class="card">
+          <h3>Generated Outputs</h3>
+          <div id="p-outputs"></div>
+        </section>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>Spot Friction or Missing Workflow Steps?</h3>
+      <p class="muted" style="margin-top:0;">
+        Every friction report is scrubbed at the edge and queued into our Cloudflare CI Digest so GitHub Actions opens a review PR to improve the product.
+      </p>
+      <form id="friction-form" class="row">
+        <div style="flex:1;min-width:240px;">
+          <input type="text" id="friction-text" placeholder="Describe what felt confusing, slow, or missing in Pair View..." />
+        </div>
+        <button type="submit" class="btn btn-secondary">Send CI Improvement Signal</button>
+      </form>
+      <div id="friction-status" class="hidden"></div>
+    </section>
+
+    <footer class="footer-ci">
+      <div id="telemetry-footer" class="row"></div>
+      <div>Live polling automatically detects stalls and proposes fixes via PR</div>
+    </footer>
   </div>
-  <div class="card" id="progress" style="display:none;">
-    <h2>Project Status</h2>
-    <div class="status" id="status">Waiting...</div>
-    <p>Progress: <span id="percent">0</span>%</p>
-    <div id="details"></div>
-  </div>
+
+  <script src="assets/c2p-client.js"></script>
   <script>
-    function pair() {
-      const code = document.getElementById('code').value;
-      if (!code) return;
-      document.getElementById('progress').style.display = 'block';
-      document.getElementById('status').textContent = 'Connected to ' + code;
-      // In real implementation, poll status via API or MCP
-      document.getElementById('percent').textContent = '15';
-      document.getElementById('details').innerHTML = '<p>Planning complete. Scaffolding private repos...</p>';
+    C2P.bindGlobalErrorTelemetry("pair");
+    C2P.mountTelemetryToggle("telemetry-footer");
+
+    const STAGES = [
+      { key: "planning", pct: 25, msg: "Structured plan and key quotes verified." },
+      { key: "prioritizing", pct: 40, msg: "Workstreams ranked by P0/P1/P2 leverage." },
+      { key: "scaffolding", pct: 60, msg: "Private tooling repo blueprints generated." },
+      { key: "demos", pct: 80, msg: "Public-safe GitHub Pages demo specs ready." },
+      { key: "testing", pct: 92, msg: "Zero-leak security scan and smoke checks passing." },
+      { key: "complete", pct: 100, msg: "Pipeline complete and public share link verified." },
+    ];
+
+    let activeCode = "";
+    let currentProject = null;
+    let pollTimer = null;
+    let lastProgress = null;
+    let unchangedPolls = 0;
+    let stallReported = false;
+
+    function showAlert(type, text) {
+      const box = document.getElementById("pair-alert");
+      box.className = "alert " + type;
+      box.textContent = text;
     }
+
+    function renderProject(proj, events) {
+      currentProject = proj;
+      document.getElementById("project-panel").classList.remove("hidden");
+      document.getElementById("p-code-pill").textContent = proj.pairing_code;
+      document.getElementById("p-status-pill").textContent = proj.status;
+      document.getElementById("p-source-pill").textContent = "source: " + proj.source;
+      document.getElementById("p-title").textContent = proj.title;
+      document.getElementById("p-summary").textContent = proj.summary;
+      document.getElementById("p-percent").textContent = String(proj.progress);
+      document.getElementById("p-progress-bar").style.width = proj.progress + "%";
+      document.getElementById("p-updated").textContent = "Updated " + C2P.formatDate(proj.updated_at);
+      document.getElementById("open-share-btn").href = "share.html?id=" + encodeURIComponent(proj.share_id);
+
+      const stageIndex = Math.max(
+        0,
+        STAGES.findIndex((s) => s.key === proj.status)
+      );
+      document.querySelectorAll("#p-stepper .step-item").forEach((el, idx) => {
+        el.classList.remove("done", "active");
+        if (proj.progress >= 100 || idx < stageIndex) {
+          el.classList.add("done");
+        } else if (idx === stageIndex) {
+          el.classList.add("active");
+        }
+      });
+
+      const advBtn = document.getElementById("advance-stage-btn");
+      advBtn.disabled = proj.progress >= 100 || proj.status === "complete";
+
+      document.getElementById("p-events").innerHTML =
+        (events || [])
+          .map(
+            (ev) => `<div class="list-item">
+              <div class="row" style="justify-content:space-between;">
+                <strong>${C2P.escapeHtml(ev.status)} (${C2P.escapeHtml(ev.progress)}%)</strong>
+                <span class="dim">${C2P.escapeHtml(C2P.formatDate(ev.created_at))}</span>
+              </div>
+              <div class="muted" style="font-size:13px;margin-top:4px;">${C2P.escapeHtml(ev.message)}</div>
+            </div>`
+          )
+          .join("") || '<p class="dim">No status events yet.</p>';
+
+      const plan = proj.plan || {};
+      const repos = (plan.private_tooling_repos || [])
+        .map((r) => `<li><code>${C2P.escapeHtml(r.name)}</code> (private) &mdash; ${C2P.escapeHtml(r.description)}</li>`)
+        .join("");
+      const demos = (plan.public_demos || [])
+        .map((d) => `<li><strong>${C2P.escapeHtml(d.headline)}</strong> (${C2P.escapeHtml(d.maxButtons)} buttons max)</li>`)
+        .join("");
+      document.getElementById("p-outputs").innerHTML = `
+        <div class="list-item">
+          <strong>Private Tooling Blueprints</strong>
+          <ul style="margin:6px 0 0;padding-left:18px;font-size:13px;">${repos || "<li>Pending scaffolding</li>"}</ul>
+        </div>
+        <div class="list-item">
+          <strong>Public GitHub Pages Demos</strong>
+          <ul style="margin:6px 0 0;padding-left:18px;font-size:13px;">${demos || "<li>Pending demo specs</li>"}</ul>
+        </div>
+      `;
+    }
+
+    async function fetchStatus(isPoll = false) {
+      if (!activeCode) return;
+      const res = await C2P.apiFetch("/api/projects/" + encodeURIComponent(activeCode));
+      if (!res.ok || !res.data || !res.data.project) {
+        if (pollTimer) clearInterval(pollTimer);
+        document.getElementById("project-panel").classList.add("hidden");
+        showAlert("error", (res.data && res.data.error) || "Pairing code not found.");
+        return;
+      }
+
+      document.getElementById("pair-alert").className = "hidden";
+      const proj = res.data.project;
+      renderProject(proj, res.data.events || []);
+
+      if (!isPoll) {
+        C2P.sendSignal({
+          signal_type: "pair_connected",
+          surface: "pair",
+          severity: "info",
+          category: "usage",
+          summary: "User connected Pair View to active project",
+          metadata: { status: proj.status, progress: proj.progress },
+        });
+      }
+
+      if (proj.progress >= 100 || proj.status === "complete") {
+        if (pollTimer) clearInterval(pollTimer);
+        return;
+      }
+
+      if (isPoll) {
+        if (lastProgress === proj.progress) {
+          unchangedPolls += 1;
+          if (unchangedPolls >= 4 && !stallReported) {
+            stallReported = true;
+            C2P.sendSignal({
+              signal_type: "pair_stall",
+              surface: "pair",
+              severity: "warn",
+              category: "friction",
+              summary: `Pair View observed 4 unchanged polls at stage '${proj.status}' (${proj.progress}%)`,
+              metadata: { stage: proj.status, progress: proj.progress },
+            });
+            showAlert(
+              "warn",
+              "Progress has paused at this stage. An anonymized stall signal was sent to CI; you can also click Advance Pipeline Stage or check your agent runner."
+            );
+          }
+        } else {
+          unchangedPolls = 0;
+        }
+      }
+      lastProgress = proj.progress;
+    }
+
+    function connect(rawCode) {
+      const cleaned = rawCode.trim().toUpperCase();
+      if (!cleaned) {
+        showAlert("warn", "Enter a pairing code such as CTP-1BIT01.");
+        return;
+      }
+      activeCode = cleaned;
+      lastProgress = null;
+      unchangedPolls = 0;
+      stallReported = false;
+      document.getElementById("code-input").value = cleaned;
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set("code", cleaned);
+      window.history.replaceState({}, "", nextUrl.toString());
+
+      if (pollTimer) clearInterval(pollTimer);
+      fetchStatus(false);
+      pollTimer = setInterval(() => fetchStatus(true), 6000);
+    }
+
+    document.getElementById("pair-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      connect(document.getElementById("code-input").value);
+    });
+
+    document.getElementById("try-seed-btn").addEventListener("click", () => connect("CTP-1BIT01"));
+    document.getElementById("refresh-now-btn").addEventListener("click", () => fetchStatus(false));
+
+    document.getElementById("copy-code-btn").addEventListener("click", async () => {
+      if (!currentProject) return;
+      await C2P.copyText(currentProject.pairing_code);
+      const btn = document.getElementById("copy-code-btn");
+      btn.textContent = "Copied!";
+      setTimeout(() => (btn.textContent = "Copy Code"), 1400);
+    });
+
+    document.getElementById("advance-stage-btn").addEventListener("click", async () => {
+      if (!currentProject) return;
+      const curIdx = STAGES.findIndex((s) => s.key === currentProject.status);
+      const next = STAGES[Math.min(STAGES.length - 1, Math.max(0, curIdx) + 1)];
+      await C2P.apiFetch("/api/projects/" + encodeURIComponent(currentProject.pairing_code) + "/status", {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: next.key,
+          progress: next.pct,
+          message: next.msg,
+          surface: "pair",
+        }),
+      });
+      fetchStatus(false);
+    });
+
+    document.getElementById("friction-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("friction-text");
+      const out = document.getElementById("friction-status");
+      const text = input.value.trim();
+      if (text.length < 6) return;
+      const res = await C2P.sendSignal(
+        {
+          signal_type: "user_suggestion",
+          surface: "pair",
+          severity: "suggestion",
+          category: "ui",
+          summary: text,
+        },
+        { force: true }
+      );
+      input.value = "";
+      out.className = "alert success";
+      out.textContent = res && res.fingerprint
+        ? `Signal queued (fingerprint ${res.fingerprint}) — our dogfood CI will surface this in a workflow PR for review.`
+        : "Signal submitted to CI.";
+    });
+
+    const initialCode = new URLSearchParams(window.location.search).get("code");
+    if (initialCode) connect(initialCode);
   </script>
 </body>
 </html>

@@ -1,40 +1,249 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Conversation-to-Product</title>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 800px; margin: 40px auto; padding: 0 20px; line-height: 1.6; background: #0f172a; color: #e2e8f0; }
-    h1 { color: #38bdf8; }
-    a { color: #7dd3fc; }
-    .card { background: #1e293b; padding: 20px; border-radius: 12px; margin: 20px 0; }
-    code { background: #334155; padding: 2px 6px; border-radius: 4px; }
-  </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Conversation-to-Product — Live Pipeline Portal</title>
+  <link rel="stylesheet" href="assets/styles.css" />
 </head>
 <body>
-  <h1>Conversation-to-Product</h1>
-  <p>Merged pipeline: conversation → structured plan → private tooling repos → public GitHub Pages demos.</p>
+  <div class="container">
+    <header class="topbar">
+      <a class="brand" href="index.html">
+        <div class="brand-mark">C2P</div>
+        <div>
+          <h1>Conversation-to-Product</h1>
+          <div class="brand-sub">Transcript &rarr; Plan &rarr; Private Tooling &rarr; Public Demos</div>
+        </div>
+      </a>
+      <nav class="nav" aria-label="Primary Navigation">
+        <a class="nav-link active" href="index.html">Portal</a>
+        <a class="nav-link" href="pair.html">Pair View</a>
+        <a class="nav-link" href="history.html">History</a>
+        <a class="nav-link" href="share.html?id=1bit-audio-gtm">Share View</a>
+        <a class="nav-link" href="ci-pulse.html">CI Pulse</a>
+        <a class="nav-link" href="https://github.com/maximusmaximus/conversation-to-product" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </header>
 
-  <div class="card">
-    <h2>Pipeline</h2>
-    <p>Transcript → Plan (priorities + quotes + prompts) → Private tooling → Public demos</p>
+    <section class="hero">
+      <div class="pill-row">
+        <span class="pill cyan">Cloudflare Workers + D1 Live</span>
+        <span class="pill emerald">MCP + Hermes + Grokbot Ready</span>
+        <span class="pill violet">User-Powered PR-Only CI Loop</span>
+      </div>
+      <h2>Turn any planning conversation into a structured product package in seconds.</h2>
+      <p>
+        Paste a meeting transcript below or launch from Telegram, Hermes, or Grokbot MCP.
+        Receive a live <code>CTP-XXXXXX</code> pairing code, prioritized workstreams, private tooling blueprints, and a public-safe Share link. Every session emits anonymized zero-leak signals that help our CI propose reviewed Pull Requests.
+      </p>
+      <div class="row">
+        <a class="btn btn-primary" href="#launcher">Start New Project</a>
+        <a class="btn btn-secondary" href="pair.html?code=CTP-1BIT01">Open Seed Pair View (CTP-1BIT01)</a>
+        <a class="btn btn-secondary" href="ci-pulse.html">Inspect Live CI Pulse</a>
+      </div>
+    </section>
+
+    <div class="grid-2">
+      <section class="card" id="launcher">
+        <h2>Interactive Pipeline Launcher</h2>
+        <p class="muted" style="margin-top:0;">
+          Runs live on Cloudflare Workers. Raw transcripts are scrubbed at the edge and never persisted in public tables.
+        </p>
+
+        <form id="launch-form">
+          <div style="margin-bottom:12px;">
+            <label class="field-label" for="proj-title">Project Title (optional)</label>
+            <input type="text" id="proj-title" placeholder="e.g. 1-Bit Audio Format GTM" />
+          </div>
+          <div style="margin-bottom:12px;">
+            <label class="field-label" for="proj-deadline">Target Deadline (optional)</label>
+            <input type="text" id="proj-deadline" placeholder="e.g. 2026-12-19" />
+          </div>
+          <div style="margin-bottom:12px;">
+            <label class="field-label" for="proj-transcript">Conversation Transcript or Meeting Notes</label>
+            <textarea id="proj-transcript" placeholder="Paste bullet notes, decisions, quotes, and tooling discussed..."></textarea>
+          </div>
+          <div class="row">
+            <button type="submit" class="btn btn-primary" id="submit-btn">Generate Plan &amp; Pairing Code</button>
+            <button type="button" class="btn btn-secondary" id="load-example-btn">Load 1-Bit Audio Example</button>
+          </div>
+        </form>
+
+        <div id="launch-alert" class="hidden"></div>
+
+        <div id="launch-result" class="hidden" style="margin-top:16px;">
+          <div class="alert success">
+            <strong>Live Project Ready!</strong> Pairing Code: <code id="res-code"></code>
+          </div>
+          <div class="row" style="margin-bottom:12px;">
+            <a class="btn btn-primary btn-sm" id="res-pair-link" href="pair.html">Open Pair View</a>
+            <a class="btn btn-secondary btn-sm" id="res-share-link" href="share.html">Open Public Share</a>
+            <button type="button" class="btn btn-secondary btn-sm" id="res-copy-code">Copy Code</button>
+          </div>
+          <div id="res-summary" class="muted" style="margin-bottom:10px;"></div>
+          <div id="res-workstreams"></div>
+        </div>
+      </section>
+
+      <div>
+        <section class="card">
+          <h2>Live User-Powered CI Loop</h2>
+          <p class="muted" style="margin-top:0;">
+            Every portal run, Pair View poll, Share feedback click, and MCP tool call feeds zero-leak signals into Cloudflare D1. GitHub Actions turns verified signal clusters into reviewable PRs — never direct pushes to <code>main</code>.
+          </p>
+          <div class="grid-2" id="ci-stats-grid" style="margin-bottom:14px;">
+            <div class="stat-box">
+              <div class="stat-label">Tracked Projects</div>
+              <div class="stat-value" id="stat-projects">--</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">Anonymized Signals</div>
+              <div class="stat-value" id="stat-signals">--</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">CI Proposals Queued</div>
+              <div class="stat-value" id="stat-proposals">--</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">Merge Governance</div>
+              <div class="stat-value" style="font-size:16px;color:var(--emerald);">PR-Only Review</div>
+            </div>
+          </div>
+          <div class="row">
+            <a class="btn btn-secondary btn-sm" href="ci-pulse.html">View Live CI Proposals &amp; PRs</a>
+            <a class="btn btn-secondary btn-sm" href="history.html">Browse Project History</a>
+          </div>
+        </section>
+
+        <section class="card">
+          <h3>Connect Agents via Live MCP</h3>
+          <p class="muted" style="margin-top:0;">
+            Hermes, Grokbot, and any MCP client can invoke the live Cloudflare edge server directly:
+          </p>
+          <pre id="mcp-endpoint-box">POST https://conversation-to-product-api.maxinfeld-artshow.workers.dev/mcp</pre>
+          <p class="dim" style="margin-bottom:0;">
+            Tools: <code>create_plan</code>, <code>scaffold_private_repo</code>, <code>generate_demo</code>, <code>update_status</code>, <code>list_history</code>, <code>report_signal</code>, <code>get_ci_digest</code>.
+          </p>
+        </section>
+
+        <section class="card">
+          <h3>Related Ecosystem</h3>
+          <ul style="margin:0;padding-left:18px;">
+            <li><a href="https://github.com/maximusmaximus/conversation-to-plan" target="_blank" rel="noopener">conversation-to-plan</a> &mdash; structured planning layer</li>
+            <li><a href="https://github.com/maximusmaximus/conversation-to-ship" target="_blank" rel="noopener">conversation-to-ship</a> &mdash; shipping &amp; OAuth layer</li>
+            <li><a href="https://maximusmaximus.github.io/conversation-to-ship/" target="_blank" rel="noopener">Live conversation-to-ship portal</a></li>
+          </ul>
+        </section>
+      </div>
+    </div>
+
+    <footer class="footer-ci">
+      <div id="telemetry-footer" class="row"></div>
+      <div>MIT Licensed &bull; All improvements submitted via Pull Requests</div>
+    </footer>
   </div>
 
-  <div class="card">
-    <h2>Related Systems</h2>
-    <ul>
-      <li><a href="https://github.com/maximusmaximus/conversation-to-plan">conversation-to-plan</a> — planning layer</li>
-      <li><a href="https://github.com/maximusmaximus/conversation-to-ship">conversation-to-ship</a> — shipping layer</li>
-      <li><a href="https://maximusmaximus.github.io/conversation-to-ship/">Live conversation-to-ship portal</a></li>
-    </ul>
-  </div>
+  <script src="assets/c2p-client.js"></script>
+  <script>
+    C2P.bindGlobalErrorTelemetry("portal");
+    C2P.mountTelemetryToggle("telemetry-footer");
 
-  <div class="card">
-    <h2>Example: 1-Bit Audio</h2>
-    <p>The original planning conversation that seeded both toolkits. This demo portal will host interactive showcases for each generated component.</p>
-  </div>
+    const SAMPLE_TRANSCRIPT = [
+      "# 1-Bit Audio Format GTM",
+      "- Must ship OSS core decoder and deterministic benchmark comparison harness first (P0)",
+      "- Build MCP tool server, Hermes agent skill, and Grokbot launch routines in private repos (P0)",
+      "- Launch interactive GitHub Pages demo (<3 buttons) letting listeners A/B test audio in browser (P1)",
+      "- Add Cloudflare Worker live pairing status + user-powered CI telemetry so every session opens improvement PRs (P1)",
+      '"Plan first, then ship: keep proprietary SDKs private while making public demos effortless to try."'
+    ].join("\n");
 
-  <p><em>Enable GitHub Pages on the <code>main</code> branch / <code>docs</code> folder to publish this site.</em></p>
+    document.getElementById("load-example-btn").addEventListener("click", () => {
+      document.getElementById("proj-title").value = "1-Bit Audio Format GTM";
+      document.getElementById("proj-deadline").value = "2026-12-19";
+      document.getElementById("proj-transcript").value = SAMPLE_TRANSCRIPT;
+    });
+
+    async function loadCiStats() {
+      const cfg = await C2P.loadConfig();
+      document.getElementById("mcp-endpoint-box").textContent = "POST " + cfg.mcpEndpoint;
+      const res = await C2P.apiFetch("/api/ci/digest");
+      if (res.ok && res.data && res.data.metrics) {
+        document.getElementById("stat-projects").textContent = String(res.data.metrics.total_projects);
+        document.getElementById("stat-signals").textContent = String(res.data.metrics.total_signals);
+        const queued = (res.data.proposals || []).filter((p) => p.status === "queued").length;
+        document.getElementById("stat-proposals").textContent = String(queued);
+      }
+    }
+
+    document.getElementById("launch-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const alertBox = document.getElementById("launch-alert");
+      const resultBox = document.getElementById("launch-result");
+      const btn = document.getElementById("submit-btn");
+
+      const transcript = document.getElementById("proj-transcript").value.trim();
+      const title = document.getElementById("proj-title").value.trim();
+      const deadline = document.getElementById("proj-deadline").value.trim();
+
+      if (transcript.length < 12) {
+        alertBox.className = "alert warn";
+        alertBox.textContent = "Please paste a transcript (at least 12 characters) or click Load 1-Bit Audio Example.";
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Synthesizing Plan on Cloudflare...";
+      alertBox.className = "hidden";
+
+      const res = await C2P.apiFetch("/api/projects", {
+        method: "POST",
+        body: JSON.stringify({ transcript, title: title || undefined, deadline: deadline || undefined, source: "portal" }),
+      });
+
+      btn.disabled = false;
+      btn.textContent = "Generate Plan & Pairing Code";
+
+      if (!res.ok || !res.data || !res.data.project) {
+        alertBox.className = "alert error";
+        alertBox.textContent = (res.data && res.data.error) || "Failed to create project. Please try again.";
+        return;
+      }
+
+      const proj = res.data.project;
+      document.getElementById("res-code").textContent = proj.pairing_code;
+      document.getElementById("res-pair-link").href = "pair.html?code=" + encodeURIComponent(proj.pairing_code);
+      document.getElementById("res-share-link").href = "share.html?id=" + encodeURIComponent(proj.share_id);
+      document.getElementById("res-summary").textContent = proj.summary;
+      document.getElementById("res-copy-code").onclick = async () => {
+        await C2P.copyText(proj.pairing_code);
+        document.getElementById("res-copy-code").textContent = "Copied!";
+        setTimeout(() => (document.getElementById("res-copy-code").textContent = "Copy Code"), 1500);
+      };
+
+      const wsList = (proj.plan && proj.plan.workstreams) || [];
+      document.getElementById("res-workstreams").innerHTML = wsList
+        .map(
+          (w) => `<div class="list-item">
+            <span class="pill ${w.priority === "P0" ? "rose" : w.priority === "P1" ? "cyan" : "amber"}">${C2P.escapeHtml(w.priority)}</span>
+            <strong style="margin-left:6px;">${C2P.escapeHtml(w.title)}</strong>
+            <div class="dim" style="margin-top:4px;">${C2P.escapeHtml(w.outcome)}</div>
+          </div>`
+        )
+        .join("");
+
+      resultBox.classList.remove("hidden");
+      loadCiStats();
+    });
+
+    loadCiStats();
+    C2P.sendSignal({
+      signal_type: "portal_visit",
+      surface: "portal",
+      severity: "info",
+      category: "usage",
+      summary: "User loaded Conversation-to-Product live portal",
+    });
+  </script>
 </body>
 </html>
