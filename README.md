@@ -14,6 +14,16 @@ Enable GitHub Pages on the `docs/` folder if the links are not yet live.
 
 Start in Telegram or with a transcript. Get a pairing code. Paste it into the Pair view to watch your project build in real time. Browse history, share summaries, and run everything with Hermes or Grokbot.
 
+## Dogfooding (Iterative Improvement)
+
+All three strategies are active:
+
+1. **Meta-Recursive Self-Application** — The system improves itself by running on its own docs and history.
+2. **Live Session Repair Loop** — Friction from real Pair/Telegram use feeds improvement proposals.
+3. **Continuous Agentic E2E Runner** — Scheduled full pipeline runs catch regressions and open fixes.
+
+See `dogfood/README.md` and the new Hermes skills for details.
+
 ## How to Use (Step by Step)
 
 ### 1. Start a New Project (Recommended: Telegram)
@@ -60,15 +70,16 @@ Start in Telegram or with a transcript. Get a pairing code. Paste it into the Pa
 - Mobile + desktop responsive UI
 - Shareable plans, summaries, and files
 - Smoke + e2e tests and best practices
+- Built-in dogfooding loops for continuous improvement
 
 ## Main Grokbot Prompt
 
-See `grokbot/main-prompt.md`.
+See `grokbot/main-prompt.md` and `grokbot/dogfood-prompts.md`.
 
 ## Hermes Agent
 
-Load from `hermes/` (soul.md + skills).
+Load from `hermes/` (soul.md + skills, including dogfood skills).
 
 ---
 
-MIT licensed. Built with the best practices from conversation-to-ship and conversation-to-plan.
+MIT licensed. Built with the best practices from conversation-to-ship and conversation-to-plan. Self-improving via dogfooding.

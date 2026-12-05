@@ -1,0 +1,14 @@
+name: Dogfood Runner
+on:
+  schedule:
+    - cron: '0 */6 * * *'  # every 6 hours
+  workflow_dispatch:
+jobs:
+  dogfood:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Continuous dogfood stub
+        run: echo "Trigger Hermes continuous skill or Grokbot dogfood prompt here"
+      - name: Smoke check
+        run: python tests/smoke_test.py
