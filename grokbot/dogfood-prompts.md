@@ -1,16 +1,19 @@
-# Dogfood Prompts
+# Dogfood Prompts (PR-Only Review Policy)
+
+Live Cloudflare CI Digest: `GET https://conversation-to-product-api.maxinfeld-artshow.workers.dev/api/ci/digest`
+Live MCP Endpoint: `POST https://conversation-to-product-api.maxinfeld-artshow.workers.dev/mcp`
 
 ## Meta Self-Application
 ```
-You are dogfooding the conversation-to-product system. Treat the following files as a planning transcript: README.md, PROCESS.md, and recent History. Run the full pipeline to generate an improvement plan and scaffold updates to skills and prompts.
+You are dogfooding the conversation-to-product system. Call get_ci_digest and treat README.md, PROCESS.md, and recent proposals as a planning transcript. Run create_plan to generate an improvement plan, implement validated updates on a feature branch, run security_scan.py + tests, and submit a GitHub Pull Request for review (never commit directly to main).
 ```
 
 ## Repair Loop
 ```
-Analyze these anonymized friction signals from recent Pair and Telegram sessions. Propose concrete improvements to the main prompt, Hermes soul, or MCP tools. Output a ready-to-apply patch or scaffolding.
+Call get_ci_digest to inspect anonymized friction signals from Portal, Pair View, Share View, Telegram, CLI, and MCP sessions. Reproduce top queued proposals with regression tests in tests/test_signal_regressions.py or worker/test/worker.test.ts, fix the root cause, verify zero-leak hygiene, and open a Pull Request for review.
 ```
 
 ## Continuous Runner
 ```
-Run a full end-to-end dogfood cycle on this sample transcript. Use the pipeline, generate pairing status, and report any failures with suggested fixes.
+Run `python scripts/dogfood_e2e.py` and `python scripts/ci_signal_triage.py --root .`. Confirm local CLI and live Cloudflare Worker health, Pair View lookup, Share View, and MCP tools pass. Submit any updated telemetry digest or regression hardening strictly as a Pull Request.
 ```

@@ -1,85 +1,68 @@
 # Conversation-to-Product
 
-**Fully agentic pipeline** that turns conversations into plans, private tooling, and public demos — with MCP, Hermes agent, Telegram onboarding, and live Pair/History views.
+[![CI](https://github.com/maximusmaximus/conversation-to-product/actions/workflows/ci.yml/badge.svg)](https://github.com/maximusmaximus/conversation-to-product/actions/workflows/ci.yml)
+[![Deploy GitHub Pages](https://github.com/maximusmaximus/conversation-to-product/actions/workflows/pages.yml/badge.svg)](https://github.com/maximusmaximus/conversation-to-product/actions/workflows/pages.yml)
+[![Dogfood Runner](https://github.com/maximusmaximus/conversation-to-product/actions/workflows/dogfood.yml/badge.svg)](https://github.com/maximusmaximus/conversation-to-product/actions/workflows/dogfood.yml)
 
-## Live Portal (GitHub Pages)
+**Fully agentic pipeline** that turns conversations into structured plans, private tooling blueprints, and live public demos — backed by **Cloudflare Workers + D1**, live **HTTP MCP**, **Hermes agent**, **Grokbot**, and a **User-Powered PR-Only CI Strategy**.
 
-- **[Portal](https://maximusmaximus.github.io/conversation-to-product/)**
-- **[Pair View](https://maximusmaximus.github.io/conversation-to-product/pair.html)** — paste your Telegram pairing code to watch live progress
-- **[History](https://maximusmaximus.github.io/conversation-to-product/history.html)** — past projects, summaries, and shareable links
+## Live Services & Portal
 
-Enable GitHub Pages on the `docs/` folder if the links are not yet live.
+- **[Live Portal (GitHub Pages)](https://maximusmaximus.github.io/conversation-to-product/)** — interactive Conversation-to-Product launcher + live CI stats
+- **[Pair View](https://maximusmaximus.github.io/conversation-to-product/pair.html?code=CTP-1BIT01)** — paste your `CTP-XXXXXX` pairing code to watch real-time progress
+- **[History](https://maximusmaximus.github.io/conversation-to-product/history.html)** — live searchable archive from Cloudflare D1
+- **[Public Share View](https://maximusmaximus.github.io/conversation-to-product/share.html?id=1bit-audio-gtm)** — zero-leak public summary & demo showcase
+- **[CI Pulse & Workflow PRs](https://maximusmaximus.github.io/conversation-to-product/ci-pulse.html)** — live anonymized user signals, queued CI proposals, and workflow PRs
+- **Cloudflare Worker API**: `https://conversation-to-product-api.maxinfeld-artshow.workers.dev`
+- **Live MCP JSON-RPC Endpoint**: `https://conversation-to-product-api.maxinfeld-artshow.workers.dev/mcp`
 
-## Simple Explanation
+## How Every User Strengthens Our CI Strategy (PR-Only Governance)
 
-Start in Telegram or with a transcript. Get a pairing code. Paste it into the Pair view to watch your project build in real time. Browse history, share summaries, and run everything with Hermes or Grokbot.
+Every user interacting with the Portal, Pair View, History, Share View, CLI, Telegram, or MCP contributes **anonymized, zero-leak usage and friction signals** (never raw transcripts, secrets, personal emails, or raw IPs) to our Cloudflare Worker + D1 telemetry engine:
 
-## Dogfooding (Iterative Improvement)
-
-All three strategies are active:
-
-1. **Meta-Recursive Self-Application** — The system improves itself by running on its own docs and history.
-2. **Live Session Repair Loop** — Friction from real Pair/Telegram use feeds improvement proposals.
-3. **Continuous Agentic E2E Runner** — Scheduled full pipeline runs catch regressions and open fixes.
-
-See `dogfood/README.md` and the new Hermes skills for details.
+1. **Edge Capture & Redaction (`worker/`)**: `POST /api/signals` scrubs sensitive patterns at the edge, deduplicates recurring friction (`pair_not_found`, `pair_stall`, `mcp_tool_error`, `share_feedback_improve`, `user_suggestion`), and builds prioritized proposals in D1 (`GET /api/ci/digest`).
+2. **Continuous E2E + Signal Triage (`.github/workflows/dogfood.yml`)**: Runs every 6 hours, on manual dispatch, or on `repository_dispatch` (`user-signal-threshold`) to run `scripts/dogfood_e2e.py` and `scripts/ci_signal_triage.py`.
+3. **Strict PR-Only Workflow Development**: Automated improvements and human updates are **never pushed directly to `main`**. Every change opens a reviewable Pull Request passing zero-leak security scans, contract validation, Python tests, and Cloudflare Workers runtime tests.
 
 ## How to Use (Step by Step)
 
-### 1. Start a New Project (Recommended: Telegram)
+### 1. Start in the Live Browser Portal (Fastest)
+1. Open the **[Live Portal](https://maximusmaximus.github.io/conversation-to-product/)**.
+2. Paste your planning transcript (or click **Load 1-Bit Audio Example**).
+3. Click **Generate Plan & Pairing Code** to get a live `CTP-XXXXXX` code, Pair View link, and public Share link.
+
+### 2. Start from Telegram
 1. Open Telegram and start the Conversation-to-Product bot.
-2. Tap **New Project**.
-3. Send or forward your planning conversation / transcript (or paste it).
-4. The bot replies with a pairing code (example: `CTP-48219A`).
+2. Tap **New Project** and send your planning conversation / transcript.
+3. The bot replies with a pairing code (example: `CTP-48219A`) and direct Pair/Share links.
 
-### 2. Watch Progress in the Pair View
-1. Open the Pair view: https://maximusmaximus.github.io/conversation-to-product/pair.html
-2. Paste the pairing code into the field.
-3. Click **Connect**.
-4. You will see live status updates: Planning → Extracting priorities → Scaffolding private tooling → Generating demos → Smoke tests → Complete.
+### 3. Watch Progress in Pair View
+1. Open **[Pair View](https://maximusmaximus.github.io/conversation-to-product/pair.html)**.
+2. Paste your `CTP-XXXXXX` code (or click **Try CTP-1BIT01**).
+3. Watch live D1 status transitions: Planning -> Priorities -> Private Tooling -> Public Demos -> Smoke Tests -> Complete.
 
-### 3. Review and Share
-1. Go to the History view: https://maximusmaximus.github.io/conversation-to-product/history.html
-2. Select your project to see the summary and files.
-3. Use the Share view to generate a public-safe link (plan summary + public demos only).
+### 4. Use Hermes Agent or Grokbot via Live MCP
+- Load `hermes/soul.md` + `hermes/SKILL.md` + `hermes/skills/*.md`, or copy `grokbot/main-prompt.md`.
+- Point your MCP client to `https://conversation-to-product-api.maxinfeld-artshow.workers.dev/mcp` (see `mcp/tools.json`).
 
-### 4. Alternative: Use Hermes Agent Directly
-1. Load the agent from the `hermes/` folder (`soul.md` + skills).
-2. Say: “Run the full conversation-to-product pipeline on this transcript by [date].”
-3. Paste the transcript.
-4. The agent will produce the plan, scaffolding steps, and status updates.
+### 5. Run Locally via CLI
+```bash
+python scripts/pipeline_cli.py --input examples/1bit-audio-merge.md --deadline 2026-12-19
+python scripts/dogfood_e2e.py
+python scripts/security_scan.py --root .
+python scripts/validate_repo.py --root .
+python -m unittest discover -s tests -p "test_*.py" -v
+```
 
-### 5. Alternative: Use Grok Bot
-1. Open `grokbot/main-prompt.md`.
-2. Copy the main prompt.
-3. Paste your transcript (and optional pairing code) and run it.
-4. The prompt drives the MCP tools end-to-end.
-
-### 6. Enable the Live Portal (one-time setup)
-1. In the GitHub repo settings, enable GitHub Pages.
-2. Set source to the `main` branch and `/docs` folder.
-3. The portal, Pair view, and History view will be live at the links above.
-
-## Features
-
-- Full MCP tool support
-- Custom Hermes agent (soul + skills) ready to run
-- Telegram onboarding with buttons
-- Pairing code → Pair view with live status
-- History of all projects
-- Mobile + desktop responsive UI
-- Shareable plans, summaries, and files
-- Smoke + e2e tests and best practices
-- Built-in dogfooding loops for continuous improvement
-
-## Main Grokbot Prompt
-
-See `grokbot/main-prompt.md` and `grokbot/dogfood-prompts.md`.
-
-## Hermes Agent
-
-Load from `hermes/` (soul.md + skills, including dogfood skills).
+### 6. Develop & Test the Cloudflare Worker
+```bash
+cd worker
+npm install
+npm run types
+npm run typecheck
+npm test
+```
 
 ---
 
-MIT licensed. Built with the best practices from conversation-to-ship and conversation-to-plan. Self-improving via dogfooding.
+MIT licensed. Merged from `conversation-to-plan` and `conversation-to-ship`. Self-improving via Cloudflare edge telemetry and PR-reviewed dogfooding.
