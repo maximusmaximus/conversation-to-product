@@ -1,29 +1,93 @@
 {
+  "endpoint": "https://conversation-to-product-api.maxinfeld-artshow.workers.dev/mcp",
+  "protocol": "jsonrpc-2.0-http",
+  "pr_policy": "pr-only-review-required",
   "tools": [
     {
       "name": "create_plan",
-      "description": "Generate structured plan from transcript",
-      "inputSchema": {"type": "object", "properties": {"transcript": {"type": "string"}, "deadline": {"type": "string"}}}
+      "description": "Generate a zero-leak structured plan, private tooling blueprints, public demo specs, and a live CTP-XXXXXX pairing code from a transcript",
+      "inputSchema": {
+        "type": "object",
+        "required": ["transcript"],
+        "properties": {
+          "transcript": {"type": "string"},
+          "title": {"type": "string"},
+          "deadline": {"type": "string"}
+        }
+      }
     },
     {
       "name": "scaffold_private_repo",
-      "description": "Scaffold a private tooling repository",
-      "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "description": {"type": "string"}}}
+      "description": "Record a private tooling repository blueprint and update live pairing status for PR-reviewed execution",
+      "inputSchema": {
+        "type": "object",
+        "required": ["name", "description"],
+        "properties": {
+          "name": {"type": "string"},
+          "description": {"type": "string"},
+          "pairing_code": {"type": "string"}
+        }
+      }
     },
     {
       "name": "generate_demo",
-      "description": "Generate GitHub Pages demo for a component",
-      "inputSchema": {"type": "object", "properties": {"component": {"type": "string"}, "content": {"type": "string"}}}
+      "description": "Generate a public-safe GitHub Pages demo specification (<=3 buttons) for a component",
+      "inputSchema": {
+        "type": "object",
+        "required": ["component", "content"],
+        "properties": {
+          "component": {"type": "string"},
+          "content": {"type": "string"},
+          "pairing_code": {"type": "string"}
+        }
+      }
     },
     {
       "name": "update_status",
-      "description": "Update project status for pairing view",
-      "inputSchema": {"type": "object", "properties": {"pairing_code": {"type": "string"}, "status": {"type": "string"}, "progress": {"type": "number"}}}
+      "description": "Update live project status and progress percentage for the Pair View",
+      "inputSchema": {
+        "type": "object",
+        "required": ["pairing_code", "status", "progress"],
+        "properties": {
+          "pairing_code": {"type": "string"},
+          "status": {"type": "string"},
+          "progress": {"type": "number"},
+          "message": {"type": "string"}
+        }
+      }
     },
     {
       "name": "list_history",
-      "description": "List past projects",
-      "inputSchema": {"type": "object", "properties": {}}
+      "description": "List recent public-safe Conversation-to-Product projects and shareable links",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {"type": "number"}
+        }
+      }
+    },
+    {
+      "name": "report_signal",
+      "description": "Submit an anonymized zero-leak usage, friction, or workflow improvement signal to fuel PR-only CI updates",
+      "inputSchema": {
+        "type": "object",
+        "required": ["signal_type", "summary"],
+        "properties": {
+          "signal_type": {"type": "string"},
+          "surface": {"type": "string"},
+          "severity": {"type": "string", "enum": ["info", "warn", "error", "suggestion"]},
+          "category": {"type": "string"},
+          "summary": {"type": "string"}
+        }
+      }
+    },
+    {
+      "name": "get_ci_digest",
+      "description": "Retrieve the live anonymized user-signal CI digest and queued workflow improvement proposals from Cloudflare D1",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
     }
   ]
 }

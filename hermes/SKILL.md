@@ -1,33 +1,32 @@
 ---
 name: conversation-to-product
-description: Full pipeline that turns a conversation transcript into a structured plan, private tooling repos, and public GitHub Pages demos. Merges conversation-to-plan and conversation-to-ship.
-version: 1.0.0
+description: Full pipeline that turns a conversation transcript into a structured plan, private tooling blueprints, and public GitHub Pages demos via live Cloudflare Workers + D1, emitting anonymized CI signals and submitting all workflow improvements as Pull Requests.
+version: 2.0.0
 author: Max Infeld
 license: MIT
 platforms: [linux, macos, windows]
 metadata:
   hermes:
-    tags: [Planning, Product, GTM, Transcript, Demo, Hermes, Grokbot]
+    tags: [Planning, Product, GTM, Transcript, Demo, Cloudflare, CI, Hermes, Grokbot]
 ---
 
 # Conversation to Product
 
-End-to-end: transcript → prioritized plan → private tooling → public demos.
+End-to-end: transcript -> prioritized plan -> private tooling -> public demos -> anonymized CI signal -> PR-reviewed workflow evolution.
 
-## When to Use
-
-When the user provides a transcript and wants both the executable plan *and* the actual product scaffolding with live demos.
+## Live Services
+- **Portal**: `https://maximusmaximus.github.io/conversation-to-product/`
+- **Cloudflare API**: `https://conversation-to-product-api.maxinfeld-artshow.workers.dev`
+- **Live MCP JSON-RPC**: `https://conversation-to-product-api.maxinfeld-artshow.workers.dev/mcp`
 
 ## Procedure
-
-1. Run the conversation-to-plan extraction (summary, priorities, timeline, quotes, prompts).
-2. From the plan, identify all tooling discussed (skills, routines, MCP, CLIs, etc.).
-3. Scaffold private repos for the implementation details of that tooling.
-4. Generate simple public GitHub Pages demos for each major component.
-5. Output the full package: plan document, list of private repos, public demo links, and updated prompts.
-6. Optionally trigger the conversation-to-ship deploy path for the public pieces.
+1. Run `create_plan` via live MCP (or `python scripts/pipeline_cli.py --input <transcript>`) to generate the sanitized plan, `CTP-XXXXXX` pairing code, and public-safe Share link.
+2. Call `scaffold_private_repo` for each tooling component discussed (skills, routines, MCP, CLIs, SDKs).
+3. Call `generate_demo` for public-facing interactive demos (max 3 buttons, zero private code exposed).
+4. Stream milestone progress with `update_status` so the user can monitor `pair.html?code=CTP-XXXXXX`.
+5. Call `report_signal` with anonymized outcome or friction telemetry so every user run strengthens the CI strategy.
+6. Submit any workflow, prompt, UI, or test improvement strictly as a Pull Request (never push directly to `main`).
 
 ## Quick Reference
-
-- **Input**: transcript + deadline
-- **Output**: plan + private tooling repos + public GH Pages demos
+- **Input**: transcript + optional deadline
+- **Output**: sanitized plan + `CTP-XXXXXX` pairing code + public Share link + private repo specs + CI telemetry signal

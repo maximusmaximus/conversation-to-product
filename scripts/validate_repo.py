@@ -45,6 +45,10 @@ REQUIRED_FILES = [
     "docs/assets/c2p-client.js",
     "scripts/security_scan.py",
     "scripts/pipeline_cli.py",
+    "scripts/dogfood_e2e.py",
+    "scripts/ci_signal_triage.py",
+    "worker/wrangler.jsonc",
+    "worker/src/index.ts",
     ".github/workflows/ci.yml",
     ".github/workflows/pages.yml",
     ".github/workflows/dogfood.yml",
@@ -56,6 +60,8 @@ REQUIRED_MCP_TOOLS = {
     "generate_demo",
     "update_status",
     "list_history",
+    "report_signal",
+    "get_ci_digest",
 }
 
 HREF_RE = re.compile(r'href=["\']([^"\']+)["\']', re.IGNORECASE)
@@ -147,12 +153,20 @@ def validate_repository(root: Path) -> List[str]:
                 if not resolved.exists():
                     errors.append(f"{rel} references missing local href target: {href}")
 
-    # Validate CI workflow has no leftover placeholder stubs
+    # Validate CI & Dogfood workflows have no leftover placeholder stubs and enforce PR-only flow
     ci_path = root / ".github/workflows/ci.yml"
     if ci_path.exists():
         ci_text = ci_path.read_text(encoding="utf-8")
         if "placeholder" in ci_text.lower():
             errors.append(".github/workflows/ci.yml still contains placeholder steps")
+
+    dogfood_path = root / ".github/workflows/dogfood.yml"
+    if dogfood_path.exists():
+        df_text = dogfood_path.read_text(encoding="utf-8")
+        if "stub" in df_text.lower() or "placeholder" in df_text.lower():
+            errors.append(".github/workflows/dogfood.yml still contains stub/placeholder steps")
+        if "gh pr create" not in df_text:
+            errors.append(".github/workflows/dogfood.yml must submit improvements via Pull Request (gh pr create)")
 
     return errors
 
