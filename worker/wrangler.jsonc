@@ -1,0 +1,38 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "conversation-to-product-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-05",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "vars": {
+    "ALLOWED_ORIGIN": "https://maximusmaximus.github.io",
+    "FRONTEND_PORTAL_URL": "https://maximusmaximus.github.io/conversation-to-product/",
+    "GITHUB_REPO": "maximusmaximus/conversation-to-product",
+    "API_VERSION": "1.0.0"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "conversation_to_product",
+      "database_id": "e1b14edc-5596-43ba-97c6-8080f1ef54b3",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": {
+    "crons": ["0 */6 * * *"]
+  }
+  // Optional secrets (set via `npx wrangler secret put <NAME>` — never commit values):
+  // - GITHUB_DISPATCH_TOKEN (optional PAT to fire repository_dispatch on user-signal spikes)
+  // - OPERATOR_ADMIN_TOKEN  (optional operator bearer token for proposal triage updates)
+}
