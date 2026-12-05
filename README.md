@@ -2,9 +2,13 @@
 
 **Fully agentic pipeline** that turns conversations into plans, private tooling, and public demos — with MCP, Hermes agent, Telegram onboarding, and live Pair/History views.
 
-**Live Portal:** https://maximusmaximus.github.io/conversation-to-product/  
-**Pair View:** https://maximusmaximus.github.io/conversation-to-product/pair.html  
-**History:** https://maximusmaximus.github.io/conversation-to-product/history.html
+## Live Portal (GitHub Pages)
+
+- **[Portal](https://maximusmaximus.github.io/conversation-to-product/)**
+- **[Pair View](https://maximusmaximus.github.io/conversation-to-product/pair.html)** — paste your Telegram pairing code to watch live progress
+- **[History](https://maximusmaximus.github.io/conversation-to-product/history.html)** — past projects, summaries, and shareable links
+
+Enable GitHub Pages on the `docs/` folder if the links are not yet live.
 
 ## Simple Explanation
 
@@ -64,14 +68,6 @@ See `grokbot/main-prompt.md`.
 ## Hermes Agent
 
 Load from `hermes/` (soul.md + skills).
-
-## Live Views
-
-- [Pair View](https://maximusmaximus.github.io/conversation-to-product/pair.html)
-- [History](https://maximusmaximus.github.io/conversation-to-product/history.html)
-- [Portal](https://maximusmaximus.github.io/conversation-to-product/)
-
-Enable GitHub Pages on the `docs/` folder.
 
 ---
 
