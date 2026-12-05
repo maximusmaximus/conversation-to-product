@@ -1,11 +1,28 @@
 name: CI
-on: [push, pull_request]
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
 jobs:
-  test:
+  validate-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Smoke tests
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run zero-leak security scan
+        run: python scripts/security_scan.py --root .
+      - name: Validate repository contracts & consistency
+        run: python scripts/validate_repo.py --root .
+      - name: Run smoke tests
         run: python tests/smoke_test.py
-      - name: Zero-leak scan (placeholder)
-        run: echo "Run security scan here following conversation-to-ship patterns"
+      - name: Run Python unit test suite
+        run: python -m unittest discover -s tests -p "test_*.py" -v

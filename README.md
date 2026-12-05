@@ -30,7 +30,7 @@ See `dogfood/README.md` and the new Hermes skills for details.
 1. Open Telegram and start the Conversation-to-Product bot.
 2. Tap **New Project**.
 3. Send or forward your planning conversation / transcript (or paste it).
-4. The bot replies with a pairing code (example: `C2P-4821`).
+4. The bot replies with a pairing code (example: `CTP-48219A`).
 
 ### 2. Watch Progress in the Pair View
 1. Open the Pair view: https://maximusmaximus.github.io/conversation-to-product/pair.html

@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# Node / Cloudflare Worker
+node_modules/
+worker/node_modules/
+worker/.wrangler/
+worker/dist/
+.wrangler/
+
+# Secrets & local overrides (NEVER commit)
+.env
+.env.*
+!.env.example
+.dev.vars
+worker/.dev.vars
+*.pem
+*.key
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.log
