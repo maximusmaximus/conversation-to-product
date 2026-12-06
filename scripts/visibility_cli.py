@@ -112,7 +112,8 @@ def main(argv: List[str] | None = None) -> int:
     parser.add_argument("--api-url", default=os.environ.get("C2P_API_URL", DEFAULT_API_URL))
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("status", help="Show local repo policy and live Cloudflare Worker visibility state")
+    p_status = sub.add_parser("status", help="Show local repo policy and live Cloudflare Worker visibility state")
+    p_status.add_argument("--api-url", dest="sub_api_url", default=None, help="Cloudflare Worker API URL")
 
     p_allow = sub.add_parser("allow", help="Authorize a project in the repo allowlist for public visibility")
     p_allow.add_argument("--code", required=True, help="Pairing code (CTP-XXXXXX) or share_id")
@@ -128,9 +129,11 @@ def main(argv: List[str] | None = None) -> int:
     p_surf.add_argument("--require-repo-approval", default=None, help="on|off")
 
     sub.add_parser("lockdown", help="Set all projects private and turn all public surfaces OFF")
-    sub.add_parser("sync", help="Push config/public-visibility.json to live Worker (requires C2P_ADMIN_TOKEN)")
+    p_sync = sub.add_parser("sync", help="Push config/public-visibility.json to live Worker (requires C2P_ADMIN_TOKEN)")
+    p_sync.add_argument("--api-url", dest="sub_api_url", default=None, help="Cloudflare Worker API URL")
 
     args = parser.parse_args(argv)
+    effective_api_url = getattr(args, "sub_api_url", None) or args.api_url
     policy_path = Path(args.policy_file)
     policy = load_policy(policy_path)
 
@@ -138,7 +141,7 @@ def main(argv: List[str] | None = None) -> int:
         print("=== Repo Policy (config/public-visibility.json) ===")
         print(json.dumps(policy, indent=2))
         try:
-            health = fetch_live_health(args.api_url)
+            health = fetch_live_health(effective_api_url)
             print("=== Live Cloudflare Worker Policy ===")
             print(
                 json.dumps(
@@ -203,7 +206,7 @@ def main(argv: List[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 1
-        result = sync_policy_live(policy, args.api_url, token)
+        result = sync_policy_live(policy, effective_api_url, token)
         print(json.dumps(result, indent=2))
         return 0
 

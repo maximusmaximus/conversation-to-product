@@ -94,6 +94,17 @@ class TestPipelineCLI(unittest.TestCase):
             self.assertFalse(data["public_surfaces"]["history"])
             self.assertTrue(data["require_repo_approval"])
 
+            # Verify subcommand accepts --api-url after 'sync' cleanly (fails only on missing token, not argparse)
+            prev_tok = os.environ.pop("C2P_ADMIN_TOKEN", None)
+            try:
+                rc = visibility_cli.main(
+                    ["--policy-file", str(p), "sync", "--api-url", "https://example.com"]
+                )
+                self.assertEqual(rc, 1)
+            finally:
+                if prev_tok is not None:
+                    os.environ["C2P_ADMIN_TOKEN"] = prev_tok
+
     def test_telemetry_respects_opt_out_env(self) -> None:
         prev = os.environ.get("C2P_TELEMETRY")
         os.environ["C2P_TELEMETRY"] = "0"
