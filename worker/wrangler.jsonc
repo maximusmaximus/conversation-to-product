@@ -32,7 +32,10 @@
   "triggers": {
     "crons": ["0 */6 * * *"]
   }
-  // Optional secrets (set via `npx wrangler secret put <NAME>` — never commit values):
+  // Secrets (set via `npx wrangler secret put <NAME>` — never commit values):
+  // - ADMIN_EMAIL           (sole administrator Google email for Admin View)
+  // - GOOGLE_CLIENT_ID      (Google OAuth Web Client ID authorized for GitHub Pages origin)
+  // - SESSION_SECRET        (HMAC-SHA256 signing secret for Admin session JWTs)
+  // - OPERATOR_ADMIN_TOKEN  (optional repo/CLI bearer token for automated visibility sync)
   // - GITHUB_DISPATCH_TOKEN (optional PAT to fire repository_dispatch on user-signal spikes)
-  // - OPERATOR_ADMIN_TOKEN  (optional operator bearer token for proposal triage updates)
 }

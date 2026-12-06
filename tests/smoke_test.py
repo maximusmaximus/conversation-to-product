@@ -34,9 +34,12 @@ def test_docs_exist():
     assert (ROOT / "docs/history.html").exists()
     assert (ROOT / "docs/share.html").exists()
     assert (ROOT / "docs/ci-pulse.html").exists()
+    assert (ROOT / "docs/admin.html").exists()
     cfg = json.loads((ROOT / "docs/config.json").read_text(encoding="utf-8"))
     assert cfg.get("apiBaseUrl", "").startswith("https://")
     assert cfg.get("prPolicy") == "pr-only-review-required"
+    vis = json.loads((ROOT / "config/public-visibility.json").read_text(encoding="utf-8"))
+    assert vis.get("default_project_visibility") == "private"
 
 
 def test_repo_validation_passes():

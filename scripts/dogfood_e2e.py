@@ -104,31 +104,68 @@ def run_live_worker_dogfood(api_url: str) -> List[Dict[str, Any]]:
     base = api_url.rstrip("/")
     checks: List[Dict[str, Any]] = []
 
-    # 1. Health check
+    # 1. Health check (must enforce private-by-default & PR-only policy)
     status, health = http_json(f"{base}/api/health")
     checks.append({
         "name": "worker_health",
-        "ok": status == 200 and health.get("ok") is True and health.get("pr_policy") == "pr-only-review-required",
-        "details": f"HTTP {status}, version={health.get('version')}, pr_policy={health.get('pr_policy')}",
+        "ok": (
+            status == 200
+            and health.get("ok") is True
+            and health.get("pr_policy") == "pr-only-review-required"
+            and health.get("default_visibility") == "private"
+        ),
+        "details": (
+            f"HTTP {status}, version={health.get('version')}, "
+            f"default_visibility={health.get('default_visibility')}"
+        ),
     })
 
-    # 2. Seeded Pair View lookup
-    status, proj = http_json(f"{base}/api/projects/CTP-1BIT01")
+    # 2. Public config & Google Admin auth discovery
+    status, pub_cfg = http_json(f"{base}/api/public/config")
     checks.append({
-        "name": "worker_pair_lookup_seed",
-        "ok": status == 200 and proj.get("project", {}).get("pairing_code") == "CTP-1BIT01",
-        "details": f"HTTP {status}, events={len(proj.get('events', []))}",
+        "name": "worker_public_config",
+        "ok": status == 200 and pub_cfg.get("defaultProjectVisibility") == "private",
+        "details": (
+            f"HTTP {status}, googleAuthEnabled={pub_cfg.get('googleAuthEnabled')}, "
+            f"requireRepoApproval={pub_cfg.get('requireRepoApproval')}"
+        ),
     })
 
-    # 3. Public Share View lookup
-    status, share = http_json(f"{base}/api/share/1bit-audio-gtm")
+    # 3. Fail-closed private-by-default check on Pair & Share endpoints
+    vis_policy = health.get("visibility_policy") or {}
+    status_pair, proj = http_json(f"{base}/api/projects/CTP-1BIT01")
+    pair_ok = (
+        (status_pair == 403 and proj.get("private") is True)
+        if not vis_policy.get("public_pair_enabled")
+        else status_pair in {200, 403}
+    )
     checks.append({
-        "name": "worker_share_view",
-        "ok": status == 200 and share.get("share", {}).get("public_safe") is True,
-        "details": f"HTTP {status}, title={share.get('share', {}).get('title')}",
+        "name": "worker_pair_visibility_gate",
+        "ok": pair_ok,
+        "details": f"HTTP {status_pair}, public_pair_enabled={vis_policy.get('public_pair_enabled')}",
     })
 
-    # 4. MCP JSON-RPC tools/list + list_history call
+    status_share, share = http_json(f"{base}/api/share/1bit-audio-gtm")
+    share_ok = (
+        (status_share == 403 and share.get("private") is True)
+        if not vis_policy.get("public_share_enabled")
+        else status_share in {200, 403}
+    )
+    checks.append({
+        "name": "worker_share_visibility_gate",
+        "ok": share_ok,
+        "details": f"HTTP {status_share}, public_share_enabled={vis_policy.get('public_share_enabled')}",
+    })
+
+    # 4. Admin route must fail closed for unauthenticated requests
+    status_admin, _ = http_json(f"{base}/api/admin/overview")
+    checks.append({
+        "name": "worker_admin_auth_gate",
+        "ok": status_admin == 401,
+        "details": f"HTTP {status_admin} (unauthenticated blocked)",
+    })
+
+    # 5. MCP JSON-RPC tools/list + list_history call
     status, mcp_list = http_json(
         f"{base}/mcp",
         method="POST",
@@ -158,7 +195,7 @@ def run_live_worker_dogfood(api_url: str) -> List[Dict[str, Any]]:
         "details": f"HTTP {status}, isError={mcp_call.get('result', {}).get('isError')}",
     })
 
-    # 5. CI Digest endpoint
+    # 6. CI Digest endpoint
     status, digest = http_json(f"{base}/api/ci/digest")
     checks.append({
         "name": "worker_ci_digest",

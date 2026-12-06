@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import pipeline_cli  # noqa: E402
 import security_scan  # noqa: E402
 import validate_repo  # noqa: E402
+import visibility_cli  # noqa: E402
 
 
 class TestSecurityScan(unittest.TestCase):
@@ -65,6 +66,33 @@ class TestPipelineCLI(unittest.TestCase):
         self.assertIn("[REDACTED_EMAIL]", serialized)
         self.assertIn("[REDACTED_TOKEN]", serialized)
         self.assertTrue(any("mcp" in r["name"] for r in pkg["private_tooling_repos"]))
+        self.assertEqual(pkg["visibility"], "private")
+        self.assertFalse(pkg["is_public"])
+
+    def test_visibility_cli_enforces_private_default_and_toggles(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "public-visibility.json"
+            self.assertEqual(visibility_cli.main(["--policy-file", str(p), "allow", "--code", "c2p-1bit01"]), 0)
+            data = visibility_cli.load_policy(p)
+            self.assertEqual(data["default_project_visibility"], "private")
+            self.assertIn("CTP-1BIT01", data["public_projects"])
+
+            self.assertEqual(
+                visibility_cli.main(["--policy-file", str(p), "set-surfaces", "--history", "on", "--share", "on"]),
+                0,
+            )
+            data = visibility_cli.load_policy(p)
+            self.assertTrue(data["public_surfaces"]["history"])
+            self.assertTrue(data["public_surfaces"]["share"])
+            self.assertFalse(data["public_surfaces"]["pair"])
+
+            self.assertEqual(visibility_cli.main(["--policy-file", str(p), "lockdown"]), 0)
+            data = visibility_cli.load_policy(p)
+            self.assertEqual(data["public_projects"], [])
+            self.assertFalse(data["public_surfaces"]["history"])
+            self.assertTrue(data["require_repo_approval"])
 
     def test_telemetry_respects_opt_out_env(self) -> None:
         prev = os.environ.get("C2P_TELEMETRY")

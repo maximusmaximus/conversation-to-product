@@ -374,6 +374,122 @@ textarea {
   color: var(--text-muted);
 }
 
+.auth-nav-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.nav-link.admin-pill {
+  background: var(--emerald-soft);
+  border-color: rgba(52, 211, 153, 0.5);
+  color: var(--emerald);
+}
+.nav-link.admin-pill:hover,
+.nav-link.admin-pill.active {
+  background: rgba(52, 211, 153, 0.24);
+  border-color: var(--emerald);
+  color: #d1fae5;
+}
+
+.admin-card-link {
+  background: var(--emerald-soft);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: var(--emerald);
+}
+.admin-card-link:hover {
+  border-color: var(--emerald);
+  color: #d1fae5;
+}
+
+.btn-danger {
+  background: var(--rose-soft);
+  border-color: rgba(251, 113, 133, 0.45);
+  color: #fecdd3;
+}
+.btn-danger:hover {
+  border-color: var(--rose);
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 15px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  margin-bottom: 10px;
+}
+
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 46px;
+  height: 26px;
+  flex-shrink: 0;
+}
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.slider {
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  background: #1e293b;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  transition: background 0.2s, border-color 0.2s;
+}
+.slider::before {
+  content: "";
+  position: absolute;
+  height: 18px;
+  width: 18px;
+  left: 3px;
+  top: 3px;
+  background: #cbd5e1;
+  border-radius: 50%;
+  transition: transform 0.2s, background 0.2s;
+}
+.switch input:checked + .slider {
+  background: var(--emerald-soft);
+  border-color: var(--emerald);
+}
+.switch input:checked + .slider::before {
+  transform: translateX(20px);
+  background: var(--emerald);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 8, 18, 0.78);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  z-index: 1000;
+  padding: 16px;
+}
+.modal-card {
+  width: 100%;
+  max-width: 430px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 22px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+}
+
+.project-highlight {
+  border-color: var(--emerald) !important;
+  box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.45);
+}
+
 @media (max-width: 640px) {
   .container { padding: 14px 14px 48px; }
   .hero { padding: 18px; }

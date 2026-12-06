@@ -40,11 +40,14 @@ REQUIRED_FILES = [
     "docs/history.html",
     "docs/share.html",
     "docs/ci-pulse.html",
+    "docs/admin.html",
     "docs/config.json",
     "docs/assets/styles.css",
     "docs/assets/c2p-client.js",
+    "config/public-visibility.json",
     "scripts/security_scan.py",
     "scripts/pipeline_cli.py",
+    "scripts/visibility_cli.py",
     "scripts/dogfood_e2e.py",
     "scripts/ci_signal_triage.py",
     "worker/wrangler.jsonc",
@@ -52,6 +55,7 @@ REQUIRED_FILES = [
     ".github/workflows/ci.yml",
     ".github/workflows/pages.yml",
     ".github/workflows/dogfood.yml",
+    ".github/workflows/sync-visibility.yml",
 ]
 
 REQUIRED_MCP_TOOLS = {
@@ -152,6 +156,19 @@ def validate_repository(root: Path) -> List[str]:
                 resolved = (html_file.parent / target_path).resolve()
                 if not resolved.exists():
                     errors.append(f"{rel} references missing local href target: {href}")
+
+    # Validate private-by-default visibility policy file
+    vis_path = root / "config/public-visibility.json"
+    if vis_path.exists():
+        try:
+            vis = json.loads(vis_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"Invalid JSON in config/public-visibility.json: {exc}")
+            vis = {}
+        if vis.get("default_project_visibility") != "private":
+            errors.append("config/public-visibility.json must keep default_project_visibility == 'private'")
+        if not isinstance(vis.get("public_projects"), list):
+            errors.append("config/public-visibility.json must define a 'public_projects' array")
 
     # Validate CI & Dogfood workflows have no leftover placeholder stubs and enforce PR-only flow
     ci_path = root / ".github/workflows/ci.yml"

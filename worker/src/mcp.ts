@@ -14,6 +14,7 @@ import {
   redactSensitive,
 } from "./sanitize";
 import { getCiDigest, recordUsageSignal } from "./signals";
+import { getGlobalVisibilitySettings } from "./visibility";
 
 export const MCP_TOOLS = [
   {
@@ -188,8 +189,9 @@ export async function handleMcpRequest(
       await env.DB.batch([
         env.DB.prepare(
           `INSERT INTO projects (
-             id, pairing_code, share_id, title, deadline, status, progress, source, summary, plan_json, is_public, created_at, updated_at
-           ) VALUES (?, ?, ?, ?, ?, 'planning', 25, 'mcp', ?, ?, 1, ?, ?)`
+             id, pairing_code, share_id, title, deadline, status, progress, source, summary, plan_json,
+             is_public, visibility, repo_public_allowed, admin_public_enabled, created_at, updated_at
+           ) VALUES (?, ?, ?, ?, ?, 'planning', 25, 'mcp', ?, ?, 0, 'private', 0, 0, ?, ?)`
         ).bind(
           id,
           pairingCode,
@@ -204,14 +206,17 @@ export async function handleMcpRequest(
         env.DB.prepare(
           `INSERT INTO status_events (pairing_code, status, progress, message, created_at)
            VALUES (?, 'planning', 25, ?, ?)`
-        ).bind(pairingCode, "Plan synthesized via MCP create_plan.", now),
+        ).bind(pairingCode, "Private project plan synthesized via MCP create_plan.", now),
       ]);
 
       payload = {
         pairing_code: pairingCode,
         share_id: shareId,
+        visibility: "private",
+        is_public: false,
         pair_url: `${portalUrl}/pair.html?code=${pairingCode}`,
         share_url: `${portalUrl}/share.html?id=${shareId}`,
+        admin_url: `${portalUrl}/admin.html?code=${pairingCode}`,
         ...built,
       };
     } else if (toolName === "scaffold_private_repo") {
@@ -293,13 +298,32 @@ export async function handleMcpRequest(
       payload = { updated: true, pairing_code: code, status, progress, message };
     } else if (toolName === "list_history") {
       const limit = Math.max(1, Math.min(50, Number(args.limit ?? 15) || 15));
-      const rows = await env.DB.prepare(
-        `SELECT pairing_code, share_id, title, deadline, status, progress, source, summary, updated_at
-         FROM projects WHERE is_public = 1 ORDER BY updated_at DESC LIMIT ?`
-      )
-        .bind(limit)
-        .all();
-      payload = { projects: rows.results ?? [] };
+      const settings = await getGlobalVisibilitySettings(env.DB);
+      if (!settings.public_history_enabled) {
+        payload = {
+          default_visibility: "private",
+          public_history_enabled: false,
+          projects: [],
+        };
+      } else {
+        const rows = await env.DB.prepare(
+          `SELECT pairing_code, share_id, title, deadline, status, progress, source, summary, visibility, updated_at
+           FROM projects
+           WHERE is_public = 1
+             AND visibility = 'public'
+             AND admin_public_enabled = 1
+             AND (? = 0 OR repo_public_allowed = 1)
+           ORDER BY updated_at DESC
+           LIMIT ?`
+        )
+          .bind(settings.require_repo_approval ? 1 : 0, limit)
+          .all();
+        payload = {
+          default_visibility: "private",
+          public_history_enabled: true,
+          projects: rows.results ?? [],
+        };
+      }
     } else if (toolName === "report_signal") {
       const result = await recordUsageSignal(
         env.DB,

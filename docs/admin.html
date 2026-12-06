@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Visibility Control Plane — Conversation-to-Product</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <a class="brand" href="index.html">
+        <div class="brand-mark">C2P</div>
+        <div>
+          <h1>Admin Control Plane</h1>
+          <div class="brand-sub">Private-by-default visibility switches &amp; repository policy sync</div>
+        </div>
+      </a>
+      <nav class="nav" aria-label="Primary Navigation">
+        <a class="nav-link" href="index.html">Portal</a>
+        <a class="nav-link" href="pair.html">Pair View</a>
+        <a class="nav-link" href="history.html">History</a>
+        <a class="nav-link" href="share.html?id=1bit-audio-gtm">Share View</a>
+        <a class="nav-link" href="ci-pulse.html">CI Pulse</a>
+        <div id="auth-nav-slot" class="auth-nav-slot"></div>
+      </nav>
+    </header>
+
+    <!-- Logged-out / non-admin gate -->
+    <section id="admin-gate" class="card">
+      <div class="pill-row">
+        <span class="pill rose">Private by Default</span>
+        <span class="pill cyan">Repo + Admin Dual Gate</span>
+      </div>
+      <h2>Admin Sign-In Required</h2>
+      <p class="muted" style="margin-top:0;">
+        Every project created with Conversation-to-Product is <strong>private by default</strong>.
+        Projects are only visible publicly when authorized by the repository (<code>config/public-visibility.json</code>) and explicitly turned ON here in the Admin view.
+      </p>
+      <div id="admin-gate-msg" class="hidden"></div>
+      <div id="admin-google-signin" style="margin:14px 0;min-height:44px;"></div>
+      <button type="button" class="btn btn-secondary btn-sm" id="open-login-modal-btn">Open Sign-In Options</button>
+    </section>
+
+    <!-- Authenticated Admin Workspace -->
+    <div id="admin-workspace" class="hidden">
+      <div id="admin-alert" class="hidden"></div>
+
+      <div class="grid-4" style="margin-bottom:18px;">
+        <div class="stat-box">
+          <div class="stat-label">Total Projects</div>
+          <div class="stat-value" id="a-total">--</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Private Projects</div>
+          <div class="stat-value" id="a-private" style="color:var(--amber);">--</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Public Projects</div>
+          <div class="stat-value" id="a-public" style="color:var(--emerald);">--</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Repo-Approved</div>
+          <div class="stat-value" id="a-approved" style="color:var(--cyan);">--</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <section class="card">
+          <h2>Global Public Visibility Settings</h2>
+          <p class="muted" style="margin-top:0;font-size:13px;">
+            Turn public visibility surfaces ON or OFF globally. All public surfaces start <strong>OFF</strong> and projects default to <strong>Private</strong>.
+          </p>
+
+          <div class="toggle-row">
+            <div>
+              <strong>Require Repo PR Approval</strong>
+              <div class="dim">Only projects explicitly listed in <code>config/public-visibility.json</code> on <code>main</code> can be set public.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="sw-require-repo" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>Public History Feed (<code>/api/projects</code>)</strong>
+              <div class="dim">Allow public visitors to browse projects explicitly switched to Public.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="sw-history" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>Public Pair View (<code>pair.html</code>)</strong>
+              <div class="dim">Allow unauthenticated viewing of live progress on public projects.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="sw-pair" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>Public Share Links (<code>share.html</code>)</strong>
+              <div class="dim">Allow public-safe share URLs for projects explicitly enabled below.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="sw-share" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>Public Demo Showcase</strong>
+              <div class="dim">Allow generated public GitHub Pages demos to be surfaced publicly.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="sw-demos" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="row" style="margin-top:14px;">
+            <button type="button" class="btn btn-primary btn-sm" id="sync-repo-btn">Sync Repo Policy from GitHub main</button>
+            <button type="button" class="btn btn-danger btn-sm" id="lockdown-btn">Lockdown: Set Everything Private</button>
+          </div>
+          <div class="dim" id="last-sync-note" style="margin-top:10px;">Last repo sync: --</div>
+        </section>
+
+        <section class="card">
+          <h2>Repo Visibility Tooling</h2>
+          <p class="muted" style="margin-top:0;font-size:13px;">
+            Manage the repository allowlist via PR using <code>scripts/visibility_cli.py</code> so every public release is tracked in git history:
+          </p>
+          <pre>python scripts/visibility_cli.py status
+python scripts/visibility_cli.py allow --code CTP-1BIT01
+python scripts/visibility_cli.py revoke --code CTP-1BIT01
+python scripts/visibility_cli.py set-surfaces --history on --share on
+python scripts/visibility_cli.py lockdown</pre>
+          <p class="dim">
+            After merging a PR touching <code>config/public-visibility.json</code>, click <strong>Sync Repo Policy from GitHub main</strong> to authorize those projects here, then toggle them ON below.
+          </p>
+
+          <h3 style="margin-top:18px;">Recent Visibility Audit Log</h3>
+          <div id="audit-list">Loading audit log...</div>
+        </section>
+      </div>
+
+      <section class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+          <div>
+            <h2 style="margin-bottom:4px;">All Projects (Private &amp; Public)</h2>
+            <div class="dim">Only logged-in Admin sees private projects here. Toggle individual project visibility ON/OFF below.</div>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="refresh-admin-btn">Refresh</button>
+        </div>
+        <div id="admin-projects-list">Loading projects...</div>
+      </section>
+    </div>
+
+    <footer class="footer-ci">
+      <div id="telemetry-footer" class="row"></div>
+      <div>Admin view enforces secret-backed sole-owner Google authentication</div>
+    </footer>
+  </div>
+
+  <script src="assets/c2p-client.js"></script>
+  <script>
+    C2P.bindGlobalErrorTelemetry("portal");
+    C2P.mountTelemetryToggle("telemetry-footer");
+    C2P.mountAuthNav("auth-nav-slot", "admin");
+
+    const focusCode = (new URLSearchParams(window.location.search).get("code") || "").trim().toUpperCase();
+
+    function showAdminAlert(type, text) {
+      const box = document.getElementById("admin-alert");
+      box.className = "alert " + type;
+      box.textContent = text;
+    }
+
+    function applySettingsUI(settings) {
+      document.getElementById("sw-require-repo").checked = Boolean(settings.require_repo_approval);
+      document.getElementById("sw-history").checked = Boolean(settings.public_history_enabled);
+      document.getElementById("sw-pair").checked = Boolean(settings.public_pair_enabled);
+      document.getElementById("sw-share").checked = Boolean(settings.public_share_enabled);
+      document.getElementById("sw-demos").checked = Boolean(settings.public_demos_enabled);
+      document.getElementById("last-sync-note").textContent = settings.last_repo_sync_at
+        ? "Last repo policy sync: " + C2P.formatDate(settings.last_repo_sync_at)
+        : "Last repo policy sync: not synced yet";
+    }
+
+    async function loadAdminData() {
+      const [ovRes, projRes] = await Promise.all([
+        C2P.apiFetch("/api/admin/overview"),
+        C2P.apiFetch("/api/admin/projects"),
+      ]);
+
+      if (!ovRes.ok || !projRes.ok) {
+        if (ovRes.status === 401 || ovRes.status === 403) {
+          renderGateState();
+          return;
+        }
+        showAdminAlert("error", (ovRes.data && ovRes.data.error) || "Failed to load admin overview.");
+        return;
+      }
+
+      const stats = ovRes.data.stats || {};
+      document.getElementById("a-total").textContent = String(stats.total_projects ?? 0);
+      document.getElementById("a-private").textContent = String(stats.private_projects ?? 0);
+      document.getElementById("a-public").textContent = String(stats.public_projects ?? 0);
+      document.getElementById("a-approved").textContent = String(stats.repo_approved_projects ?? 0);
+      applySettingsUI(ovRes.data.settings || {});
+
+      const audit = ovRes.data.audit_log || [];
+      document.getElementById("audit-list").innerHTML =
+        audit
+          .slice(0, 8)
+          .map(
+            (a) => `<div class="list-item" style="padding:9px 12px;">
+              <div class="row" style="justify-content:space-between;">
+                <strong>${C2P.escapeHtml(a.action)}</strong>
+                <span class="dim">${C2P.escapeHtml(C2P.formatDate(a.created_at))}</span>
+              </div>
+              <div class="dim">Target: <code>${C2P.escapeHtml(a.target)}</code> &bull; Actor: ${C2P.escapeHtml(a.actor)}</div>
+            </div>`
+          )
+          .join("") || '<div class="dim">No visibility changes recorded yet.</div>';
+
+      const projects = projRes.data.projects || [];
+      const requireRepo = Boolean((projRes.data.settings || {}).require_repo_approval);
+      const listEl = document.getElementById("admin-projects-list");
+
+      if (projects.length === 0) {
+        listEl.innerHTML = '<div class="list-item muted">No projects created yet.</div>';
+        return;
+      }
+
+      listEl.innerHTML = projects
+        .map((p) => {
+          const isFocus = focusCode && p.pairing_code.toUpperCase() === focusCode;
+          const isPub = Boolean(p.is_public && p.admin_public_enabled);
+          const repoOk = Boolean(p.repo_public_allowed);
+          const canToggleOn = !requireRepo || repoOk;
+          const cmd = `python scripts/visibility_cli.py allow --code ${p.pairing_code}`;
+          const eff = p.effective_public || {};
+
+          return `<div class="list-item ${isFocus ? "project-highlight" : ""}" id="proj-${C2P.escapeHtml(p.pairing_code)}">
+            <div class="row" style="justify-content:space-between;align-items:flex-start;">
+              <div>
+                <div class="pill-row">
+                  <span class="pill cyan">${C2P.escapeHtml(p.pairing_code)}</span>
+                  <span class="pill ${isPub ? "emerald" : "amber"}">${isPub ? "PUBLIC (Admin ON)" : "PRIVATE"}</span>
+                  <span class="pill ${repoOk ? "violet" : "rose"}">${repoOk ? "Repo Approved" : "Private Only (Not in Repo Allowlist)"}</span>
+                  <span class="pill cyan">${C2P.escapeHtml(p.status)} (${C2P.escapeHtml(p.progress)}%)</span>
+                </div>
+                <strong style="font-size:16px;">${C2P.escapeHtml(p.title)}</strong>
+                <div class="muted" style="font-size:13px;margin:4px 0 8px;">${C2P.escapeHtml(p.summary)}</div>
+                <div class="dim">
+                  Live Public Surfaces:
+                  History: <strong>${eff.history ? "ON" : "OFF"}</strong> &bull;
+                  Pair: <strong>${eff.pair ? "ON" : "OFF"}</strong> &bull;
+                  Share: <strong>${eff.share ? "ON" : "OFF"}</strong> &bull;
+                  Demos: <strong>${eff.demos ? "ON" : "OFF"}</strong>
+                </div>
+              </div>
+              <div class="row">
+                <a class="btn btn-secondary btn-sm" href="pair.html?code=${encodeURIComponent(p.pairing_code)}">Inspect Pair</a>
+                <a class="btn btn-secondary btn-sm" href="share.html?id=${encodeURIComponent(p.share_id)}">Inspect Share</a>
+                ${
+                  isPub
+                    ? `<button type="button" class="btn btn-danger btn-sm toggle-proj-btn" data-code="${C2P.escapeHtml(p.pairing_code)}" data-next="false">Set Private</button>`
+                    : `<button type="button" class="btn btn-primary btn-sm toggle-proj-btn" data-code="${C2P.escapeHtml(p.pairing_code)}" data-next="true" ${canToggleOn ? "" : "title='Requires repo approval in config/public-visibility.json'"}>Turn Public ON</button>`
+                }
+                ${
+                  !repoOk
+                    ? `<button type="button" class="btn btn-secondary btn-sm copy-cmd-btn" data-cmd="${C2P.escapeHtml(cmd)}">Copy Repo Allow Cmd</button>`
+                    : ""
+                }
+              </div>
+            </div>
+          </div>`;
+        })
+        .join("");
+
+      listEl.querySelectorAll(".toggle-proj-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const code = btn.dataset.code;
+          const nextPublic = btn.dataset.next === "true";
+          btn.disabled = true;
+          const res = await C2P.apiFetch(`/api/admin/projects/${encodeURIComponent(code)}/visibility`, {
+            method: "PATCH",
+            body: JSON.stringify({ public: nextPublic }),
+          });
+          if (!res.ok) {
+            showAdminAlert("warn", (res.data && res.data.error) || "Could not update project visibility.");
+          } else {
+            showAdminAlert(
+              "success",
+              `${code} is now ${nextPublic ? "PUBLIC (explicitly enabled in Admin)" : "PRIVATE"}.`
+            );
+          }
+          await loadAdminData();
+        });
+      });
+
+      listEl.querySelectorAll(".copy-cmd-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await C2P.copyText(btn.dataset.cmd);
+          btn.textContent = "Copied CLI Cmd!";
+          setTimeout(() => (btn.textContent = "Copy Repo Allow Cmd"), 1500);
+        });
+      });
+    }
+
+    async function patchGlobalSetting(patch, label) {
+      const res = await C2P.apiFetch("/api/admin/visibility", {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) {
+        showAdminAlert("error", (res.data && res.data.error) || "Failed to save global visibility setting.");
+      } else {
+        showAdminAlert("success", `Updated setting: ${label}`);
+      }
+      await loadAdminData();
+    }
+
+    document.getElementById("sw-require-repo").addEventListener("change", (e) => {
+      patchGlobalSetting({ require_repo_approval: e.target.checked }, "Require Repo PR Approval");
+    });
+    document.getElementById("sw-history").addEventListener("change", (e) => {
+      patchGlobalSetting({ public_history_enabled: e.target.checked }, "Public History Feed");
+    });
+    document.getElementById("sw-pair").addEventListener("change", (e) => {
+      patchGlobalSetting({ public_pair_enabled: e.target.checked }, "Public Pair View");
+    });
+    document.getElementById("sw-share").addEventListener("change", (e) => {
+      patchGlobalSetting({ public_share_enabled: e.target.checked }, "Public Share Links");
+    });
+    document.getElementById("sw-demos").addEventListener("change", (e) => {
+      patchGlobalSetting({ public_demos_enabled: e.target.checked }, "Public Demo Showcase");
+    });
+
+    document.getElementById("sync-repo-btn").addEventListener("click", async () => {
+      const btn = document.getElementById("sync-repo-btn");
+      btn.disabled = true;
+      btn.textContent = "Syncing from GitHub main...";
+      const res = await C2P.apiFetch("/api/admin/visibility/sync-repo", { method: "POST" });
+      btn.disabled = false;
+      btn.textContent = "Sync Repo Policy from GitHub main";
+      if (!res.ok) {
+        showAdminAlert("error", (res.data && res.data.error) || "Repo sync failed.");
+      } else {
+        const s = res.data.sync || {};
+        showAdminAlert(
+          "success",
+          `Synced config/public-visibility.json from main: ${(s.approvedIdentifiers || []).length} repo-approved project(s), ${s.updatedApprovedCount || 0} newly approved, ${s.revokedCount || 0} reverted private.`
+        );
+      }
+      await loadAdminData();
+    });
+
+    document.getElementById("lockdown-btn").addEventListener("click", async () => {
+      const res = await C2P.apiFetch("/api/admin/visibility", {
+        method: "PATCH",
+        body: JSON.stringify({ lockdown_all: true }),
+      });
+      if (!res.ok) {
+        showAdminAlert("error", (res.data && res.data.error) || "Lockdown failed.");
+      } else {
+        showAdminAlert("warn", "Lockdown complete: all projects reverted to PRIVATE and all public surfaces turned OFF.");
+      }
+      await loadAdminData();
+    });
+
+    document.getElementById("refresh-admin-btn").addEventListener("click", loadAdminData);
+    document.getElementById("open-login-modal-btn").addEventListener("click", () => C2P.openSignInModal());
+
+    async function renderGateState() {
+      const sess = C2P.getSession();
+      const gate = document.getElementById("admin-gate");
+      const ws = document.getElementById("admin-workspace");
+      const msg = document.getElementById("admin-gate-msg");
+
+      if (sess && sess.user && sess.user.isAdmin) {
+        gate.classList.add("hidden");
+        ws.classList.remove("hidden");
+        await loadAdminData();
+        return;
+      }
+
+      ws.classList.add("hidden");
+      gate.classList.remove("hidden");
+
+      if (sess && sess.user && !sess.user.isAdmin) {
+        msg.className = "alert warn";
+        msg.textContent = `Signed in as ${sess.user.email}, which is not the configured repository Admin account.`;
+      } else {
+        msg.className = "hidden";
+      }
+
+      await C2P.renderGoogleButtonInto(
+        document.getElementById("admin-google-signin"),
+        msg,
+        () => renderGateState()
+      );
+    }
+
+    C2P.onAuthChange(() => renderGateState());
+    renderGateState();
+  </script>
+</body>
+</html>

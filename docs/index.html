@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Conversation-to-Product — Live Pipeline Portal</title>
   <link rel="stylesheet" href="assets/styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
   <div class="container">
@@ -23,6 +24,7 @@
         <a class="nav-link" href="share.html?id=1bit-audio-gtm">Share View</a>
         <a class="nav-link" href="ci-pulse.html">CI Pulse</a>
         <a class="nav-link" href="https://github.com/maximusmaximus/conversation-to-product" target="_blank" rel="noopener">GitHub</a>
+        <div id="auth-nav-slot" class="auth-nav-slot"></div>
       </nav>
     </header>
 
@@ -74,11 +76,14 @@
 
         <div id="launch-result" class="hidden" style="margin-top:16px;">
           <div class="alert success">
-            <strong>Live Project Ready!</strong> Pairing Code: <code id="res-code"></code>
+            <div class="row" style="justify-content:space-between;">
+              <div><strong>Private Project Created!</strong> Pairing Code: <code id="res-code"></code> <span class="pill amber" style="margin-left:6px;">Private by Default</span></div>
+              <div id="res-admin-slot"></div>
+            </div>
           </div>
           <div class="row" style="margin-bottom:12px;">
             <a class="btn btn-primary btn-sm" id="res-pair-link" href="pair.html">Open Pair View</a>
-            <a class="btn btn-secondary btn-sm" id="res-share-link" href="share.html">Open Public Share</a>
+            <a class="btn btn-secondary btn-sm" id="res-share-link" href="share.html">Open Share View</a>
             <button type="button" class="btn btn-secondary btn-sm" id="res-copy-code">Copy Code</button>
           </div>
           <div id="res-summary" class="muted" style="margin-bottom:10px;"></div>
@@ -148,6 +153,12 @@
   <script>
     C2P.bindGlobalErrorTelemetry("portal");
     C2P.mountTelemetryToggle("telemetry-footer");
+    C2P.mountAuthNav("auth-nav-slot", "portal");
+    let lastCreatedCode = "";
+    C2P.onAuthChange(() => {
+      const slot = document.getElementById("res-admin-slot");
+      if (slot && lastCreatedCode) slot.innerHTML = C2P.renderProjectAdminLink(lastCreatedCode, "Admin");
+    });
 
     const SAMPLE_TRANSCRIPT = [
       "# 1-Bit Audio Format GTM",
@@ -211,7 +222,9 @@
       }
 
       const proj = res.data.project;
+      lastCreatedCode = proj.pairing_code;
       document.getElementById("res-code").textContent = proj.pairing_code;
+      document.getElementById("res-admin-slot").innerHTML = C2P.renderProjectAdminLink(proj.pairing_code, "Admin");
       document.getElementById("res-pair-link").href = "pair.html?code=" + encodeURIComponent(proj.pairing_code);
       document.getElementById("res-share-link").href = "share.html?id=" + encodeURIComponent(proj.share_id);
       document.getElementById("res-summary").textContent = proj.summary;

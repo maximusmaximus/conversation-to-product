@@ -226,6 +226,8 @@ def build_product_package(
         "pairing_code": code,
         "title": resolved_title,
         "deadline": deadline or "TBD",
+        "visibility": "private",
+        "is_public": False,
         "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "summary": summary,
         "workstreams": workstreams,

@@ -13,6 +13,9 @@ export default defineConfig(async () => {
         miniflare: {
           bindings: {
             TEST_MIGRATIONS: migrations,
+            ADMIN_EMAIL: "admin@example.com",
+            GOOGLE_CLIENT_ID: "placeholder-client.apps.googleusercontent.com",
+            SESSION_SECRET: "placeholder-local-test-signing-key",
           },
         },
       }),

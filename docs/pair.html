@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pair View — Conversation-to-Product</title>
   <link rel="stylesheet" href="assets/styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
   <div class="container">
@@ -22,6 +23,7 @@
         <a class="nav-link" href="history.html">History</a>
         <a class="nav-link" href="share.html?id=1bit-audio-gtm">Share View</a>
         <a class="nav-link" href="ci-pulse.html">CI Pulse</a>
+        <div id="auth-nav-slot" class="auth-nav-slot"></div>
       </nav>
     </header>
 
@@ -54,7 +56,8 @@
           </div>
           <div class="row">
             <button type="button" class="btn btn-secondary btn-sm" id="copy-code-btn">Copy Code</button>
-            <a class="btn btn-primary btn-sm" id="open-share-btn" href="share.html">Public Share View</a>
+            <a class="btn btn-primary btn-sm" id="open-share-btn" href="share.html">Share View</a>
+            <span id="pair-project-admin-slot"></span>
           </div>
         </div>
 
@@ -118,6 +121,10 @@
   <script>
     C2P.bindGlobalErrorTelemetry("pair");
     C2P.mountTelemetryToggle("telemetry-footer");
+    C2P.mountAuthNav("auth-nav-slot", "pair");
+    C2P.onAuthChange(() => {
+      if (activeCode) fetchStatus(false);
+    });
 
     const STAGES = [
       { key: "planning", pct: 25, msg: "Structured plan and key quotes verified." },
@@ -153,6 +160,7 @@
       document.getElementById("p-progress-bar").style.width = proj.progress + "%";
       document.getElementById("p-updated").textContent = "Updated " + C2P.formatDate(proj.updated_at);
       document.getElementById("open-share-btn").href = "share.html?id=" + encodeURIComponent(proj.share_id);
+      document.getElementById("pair-project-admin-slot").innerHTML = C2P.renderProjectAdminLink(proj.pairing_code, "Admin");
 
       const stageIndex = Math.max(
         0,
@@ -208,7 +216,15 @@
       if (!res.ok || !res.data || !res.data.project) {
         if (pollTimer) clearInterval(pollTimer);
         document.getElementById("project-panel").classList.add("hidden");
-        showAlert("error", (res.data && res.data.error) || "Pairing code not found.");
+        if (res.status === 403 && res.data && res.data.private) {
+          const box = document.getElementById("pair-alert");
+          box.className = "alert warn";
+          box.innerHTML = `${C2P.escapeHtml(res.data.error)} <button type="button" class="btn btn-secondary btn-sm" id="pair-signin-inline" style="margin-left:8px;">Sign In as Admin</button>`;
+          const btn = document.getElementById("pair-signin-inline");
+          if (btn) btn.addEventListener("click", () => C2P.openSignInModal());
+        } else {
+          showAlert("error", (res.data && res.data.error) || "Pairing code not found.");
+        }
         return;
       }
 
