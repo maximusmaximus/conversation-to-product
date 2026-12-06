@@ -12,6 +12,11 @@
 import { handleMcpRequest } from "./mcp";
 import { buildPlanFromTranscript } from "./planner";
 import {
+  checkRateLimit,
+  pruneExpiredRateLimits,
+  RATE_LIMIT_POLICIES,
+} from "./ratelimit";
+import {
   clampText,
   computeSessionHash,
   generatePairingCode,
@@ -50,6 +55,8 @@ function corsHeaders(request: Request, env: Env): Record<string, string> {
     "Access-Control-Allow-Origin": resolveCorsOrigin(request, env),
     "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization, X-C2P-Surface",
+    "Access-Control-Expose-Headers":
+      "X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   };
@@ -164,6 +171,24 @@ export default {
 
       // Create new project from transcript
       if (path === "/api/projects" && request.method === "POST") {
+        const rl = await checkRateLimit(env.DB, ctx, sessionHash, RATE_LIMIT_POLICIES.createProject);
+        if (!rl.allowed) {
+          console.log(
+            JSON.stringify({ message: "rate_limit_exceeded", route: "POST /api/projects", sessionHash })
+          );
+          return jsonResponse(
+            {
+              ok: false,
+              error: `Rate limit exceeded (${rl.limit} project creations per 10 minutes). Please retry later.`,
+              retry_after_seconds: rl.retryAfterSeconds,
+            },
+            429,
+            request,
+            env,
+            rl.headers
+          );
+        }
+
         const parsed = await readBoundedJson<{
           transcript?: string;
           title?: string;
@@ -171,7 +196,7 @@ export default {
           source?: string;
         }>(request);
         if (!parsed.ok) {
-          return jsonResponse({ ok: false, error: parsed.error }, parsed.status, request, env);
+          return jsonResponse({ ok: false, error: parsed.error }, parsed.status, request, env, rl.headers);
         }
 
         const rawTranscript = typeof parsed.data.transcript === "string" ? parsed.data.transcript : "";
@@ -281,7 +306,8 @@ export default {
           },
           201,
           request,
-          env
+          env,
+          rl.headers
         );
       }
 
@@ -514,6 +540,24 @@ export default {
 
       // Every-User CI Signal ingestion endpoint
       if (path === "/api/signals" && request.method === "POST") {
+        const rl = await checkRateLimit(env.DB, ctx, sessionHash, RATE_LIMIT_POLICIES.ingestSignal);
+        if (!rl.allowed) {
+          console.log(
+            JSON.stringify({ message: "rate_limit_exceeded", route: "POST /api/signals", sessionHash })
+          );
+          return jsonResponse(
+            {
+              ok: false,
+              error: `Signal rate limit exceeded (${rl.limit} signals per 10 minutes). Please retry later.`,
+              retry_after_seconds: rl.retryAfterSeconds,
+            },
+            429,
+            request,
+            env,
+            rl.headers
+          );
+        }
+
         const parsed = await readBoundedJson<{
           signal_type?: string;
           surface?: string;
@@ -524,14 +568,15 @@ export default {
         }>(request, 32 * 1024);
 
         if (!parsed.ok) {
-          return jsonResponse({ ok: false, error: parsed.error }, parsed.status, request, env);
+          return jsonResponse({ ok: false, error: parsed.error }, parsed.status, request, env, rl.headers);
         }
         if (!parsed.data.signal_type || !parsed.data.summary) {
           return jsonResponse(
             { ok: false, error: "signal_type and summary are required" },
             400,
             request,
-            env
+            env,
+            rl.headers
           );
         }
 
@@ -558,7 +603,8 @@ export default {
           },
           201,
           request,
-          env
+          env,
+          rl.headers
         );
       }
 
@@ -611,17 +657,35 @@ export default {
 
       // Streamable HTTP JSON-RPC 2.0 MCP endpoint
       if (path === "/mcp" && request.method === "POST") {
+        const rl = await checkRateLimit(env.DB, ctx, sessionHash, RATE_LIMIT_POLICIES.mcpRpc);
+        if (!rl.allowed) {
+          return jsonResponse(
+            {
+              jsonrpc: "2.0",
+              id: null,
+              error: {
+                code: -32029,
+                message: `MCP rate limit exceeded (${rl.limit} calls per 10 minutes). Retry in ${rl.retryAfterSeconds}s.`,
+              },
+            },
+            429,
+            request,
+            env,
+            rl.headers
+          );
+        }
         const parsed = await readBoundedJson<Record<string, unknown>>(request);
         if (!parsed.ok) {
           return jsonResponse(
             { jsonrpc: "2.0", id: null, error: { code: -32700, message: parsed.error } },
             parsed.status,
             request,
-            env
+            env,
+            rl.headers
           );
         }
         const mcpRes = await handleMcpRequest(parsed.data, env, ctx, sessionHash);
-        return jsonResponse(mcpRes.body, mcpRes.status, request, env);
+        return jsonResponse(mcpRes.body, mcpRes.status, request, env, rl.headers);
       }
 
       return jsonResponse({ ok: false, error: `Not found: ${request.method} ${path}` }, 404, request, env);
@@ -642,6 +706,7 @@ export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(
       (async () => {
+        await pruneExpiredRateLimits(env.DB);
         const dispatchToken = getOptionalSecret(env, "GITHUB_DISPATCH_TOKEN");
         const result = await dispatchCiWorkflowIfConfigured(env.DB, env.GITHUB_REPO, dispatchToken);
         console.log(
