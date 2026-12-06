@@ -11,10 +11,24 @@
 - **[Live Portal (GitHub Pages)](https://maximusmaximus.github.io/conversation-to-product/)** — interactive Conversation-to-Product launcher + live CI stats
 - **[Pair View](https://maximusmaximus.github.io/conversation-to-product/pair.html?code=CTP-1BIT01)** — paste your `CTP-XXXXXX` pairing code to watch real-time progress
 - **[History](https://maximusmaximus.github.io/conversation-to-product/history.html)** — live searchable archive from Cloudflare D1
-- **[Public Share View](https://maximusmaximus.github.io/conversation-to-product/share.html?id=1bit-audio-gtm)** — zero-leak public summary & demo showcase
+- **[Public Share View](https://maximusmaximus.github.io/conversation-to-product/share.html?id=1bit-audio-gtm)** — zero-leak public summary & demo showcase (visible only when enabled in Admin)
 - **[CI Pulse & Workflow PRs](https://maximusmaximus.github.io/conversation-to-product/ci-pulse.html)** — live anonymized user signals, queued CI proposals, and workflow PRs
+- **[Admin Visibility Control Plane](https://maximusmaximus.github.io/conversation-to-product/admin.html)** — revealed via the top-right **Admin** link when logged in as the repository owner; manages all global and per-project public visibility switches
 - **Cloudflare Worker API**: `https://conversation-to-product-api.maxinfeld-artshow.workers.dev`
 - **Live MCP JSON-RPC Endpoint**: `https://conversation-to-product-api.maxinfeld-artshow.workers.dev/mcp`
+
+## Private-by-Default & Repo + Admin Visibility Governance
+
+1. **Private by Default**: Every project created via Portal, Telegram, CLI, Hermes, or MCP is strictly **private** (`is_public = 0`, `visibility = "private"`), and all public surfaces (`history`, `pair`, `share`, `demos`) default to **OFF**.
+2. **Repo-Only Public Authorization**: Only this repository (`config/public-visibility.json` updated via PR using `scripts/visibility_cli.py`) authorizes which projects may be set public.
+3. **Explicit Admin View Activation**: Even after repo authorization, projects are only publicly visible when explicitly turned **ON** in the Admin view (accessible via the top-right **Admin** link once logged in).
+
+```bash
+python scripts/visibility_cli.py status
+python scripts/visibility_cli.py allow --code CTP-1BIT01
+python scripts/visibility_cli.py set-surfaces --history on --share on
+python scripts/visibility_cli.py lockdown
+```
 
 ## How Every User Strengthens Our CI Strategy (PR-Only Governance)
 

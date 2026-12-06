@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CI Pulse — User-Powered Workflow Development</title>
   <link rel="stylesheet" href="assets/styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
   <div class="container">
@@ -22,6 +23,7 @@
         <a class="nav-link" href="history.html">History</a>
         <a class="nav-link" href="share.html?id=1bit-audio-gtm">Share View</a>
         <a class="nav-link active" href="ci-pulse.html">CI Pulse</a>
+        <div id="auth-nav-slot" class="auth-nav-slot"></div>
       </nav>
     </header>
 
@@ -119,6 +121,7 @@
   <script>
     C2P.bindGlobalErrorTelemetry("ci_pulse");
     C2P.mountTelemetryToggle("telemetry-footer");
+    C2P.mountAuthNav("auth-nav-slot", "ci-pulse");
 
     async function loadDigest() {
       const res = await C2P.apiFetch("/api/ci/digest");

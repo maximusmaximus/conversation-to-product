@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "default_project_visibility": "private",
+  "require_repo_approval": true,
+  "public_surfaces": {
+    "history": false,
+    "pair": false,
+    "share": false,
+    "demos": false
+  },
+  "public_projects": []
+}

@@ -1,0 +1,33 @@
+name: Sync Repo Visibility Policy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - config/public-visibility.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Validate private-by-default visibility policy
+        run: python scripts/validate_repo.py --root .
+      - name: Sync repo allowlist to Cloudflare Worker (if operator token configured)
+        env:
+          C2P_ADMIN_TOKEN: ${{ secrets.C2P_ADMIN_TOKEN }}
+          C2P_API_URL: https://conversation-to-product-api.maxinfeld-artshow.workers.dev
+        run: |
+          if [ -z "$C2P_ADMIN_TOKEN" ]; then
+            echo "C2P_ADMIN_TOKEN secret not set — open Admin View and click 'Sync Repo Policy from GitHub main'."
+            exit 0
+          fi
+          python scripts/visibility_cli.py sync --api-url "$C2P_API_URL"

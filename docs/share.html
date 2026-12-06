@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Public Share View — Conversation-to-Product</title>
   <link rel="stylesheet" href="assets/styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
   <div class="container">
@@ -22,16 +23,20 @@
         <a class="nav-link" href="history.html">History</a>
         <a class="nav-link active" href="share.html?id=1bit-audio-gtm">Share View</a>
         <a class="nav-link" href="ci-pulse.html">CI Pulse</a>
+        <div id="auth-nav-slot" class="auth-nav-slot"></div>
       </nav>
     </header>
 
     <div id="share-alert" class="hidden"></div>
 
     <article id="share-card" class="card">
-      <div class="pill-row">
-        <span class="pill emerald">Zero-Leak Public Share</span>
-        <span class="pill cyan" id="s-status">Loading...</span>
-        <span class="pill violet" id="s-deadline">Target: --</span>
+      <div class="row" style="justify-content:space-between;align-items:flex-start;">
+        <div class="pill-row">
+          <span class="pill emerald" id="s-vis-pill">Zero-Leak Share</span>
+          <span class="pill cyan" id="s-status">Loading...</span>
+          <span class="pill violet" id="s-deadline">Target: --</span>
+        </div>
+        <div id="share-project-admin-slot"></div>
       </div>
       <h2 id="s-title">Loading shared plan...</h2>
       <p id="s-summary" class="muted"></p>
@@ -94,23 +99,41 @@
   <script>
     C2P.bindGlobalErrorTelemetry("share");
     C2P.mountTelemetryToggle("telemetry-footer");
+    C2P.mountAuthNav("auth-nav-slot", "share");
 
     const shareId = new URLSearchParams(window.location.search).get("id") || "1bit-audio-gtm";
 
     async function loadShare() {
+      const alertEl = document.getElementById("share-alert");
+      alertEl.className = "hidden";
       const res = await C2P.apiFetch("/api/share/" + encodeURIComponent(shareId));
       if (!res.ok || !res.data || !res.data.share) {
-        const alert = document.getElementById("share-alert");
-        alert.className = "alert error";
-        alert.textContent = "Shared project not found. Browse History or try the default 1-Bit Audio share.";
+        document.getElementById("share-card").classList.add("hidden");
+        if (res.status === 403 && res.data && res.data.private) {
+          alertEl.className = "alert warn";
+          alertEl.innerHTML = `${C2P.escapeHtml(res.data.error)} <button type="button" class="btn btn-secondary btn-sm" id="share-signin-inline" style="margin-left:8px;">Sign In as Admin</button>`;
+          const btn = document.getElementById("share-signin-inline");
+          if (btn) btn.addEventListener("click", () => C2P.openSignInModal());
+        } else {
+          alertEl.className = "alert error";
+          alertEl.textContent = "Shared project not found.";
+        }
         return;
       }
+      document.getElementById("share-card").classList.remove("hidden");
       const s = res.data.share;
       const plan = s.plan || {};
       document.getElementById("s-title").textContent = s.title;
       document.getElementById("s-summary").textContent = s.summary;
       document.getElementById("s-status").textContent = `${s.status} (${s.progress}%)`;
       document.getElementById("s-deadline").textContent = `Target: ${s.deadline}`;
+      document.getElementById("s-vis-pill").textContent = s.admin_preview
+        ? "Private (Admin Preview)"
+        : "Zero-Leak Public Share";
+      document.getElementById("share-project-admin-slot").innerHTML = C2P.renderProjectAdminLink(
+        s.pairing_code,
+        "Admin"
+      );
 
       document.getElementById("s-workstreams").innerHTML = (plan.workstreams || [])
         .map(
@@ -200,6 +223,7 @@
         : "Feedback submitted to CI.";
     });
 
+    C2P.onAuthChange(() => loadShare());
     loadShare();
   </script>
 </body>
