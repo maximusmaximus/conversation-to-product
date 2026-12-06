@@ -146,4 +146,44 @@ describe("Conversation-to-Product Cloudflare Worker", () => {
     expect(called.result.isError).toBe(false);
     expect(called.result.content[0].text).toContain("CTP-1BIT01");
   });
+
+  it("enforces per-session edge rate limits on POST /api/projects and emits rate-limit headers", async () => {
+    const headers = {
+      "Content-Type": "application/json",
+      "User-Agent": "rate-limit-test-agent/1.0",
+    };
+    let lastRes: Response | null = null;
+    for (let i = 0; i < 12; i++) {
+      lastRes = await invoke(
+        new Request("https://api.example.com/api/projects", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            title: `Burst Test ${i}`,
+            transcript: "- Must validate per-session edge rate limiting cleanly on Cloudflare D1.",
+          }),
+        })
+      );
+      expect(lastRes.status).toBe(201);
+      expect(lastRes.headers.get("X-RateLimit-Limit")).toBe("12");
+    }
+    expect(lastRes?.headers.get("X-RateLimit-Remaining")).toBe("0");
+
+    // 13th request in the same 10-minute window must return 429 Too Many Requests
+    const blocked = await invoke(
+      new Request("https://api.example.com/api/projects", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          title: "Burst Test Overflow",
+          transcript: "- Must be blocked by 429 rate limit guard.",
+        }),
+      })
+    );
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get("Retry-After"))).toBeGreaterThanOrEqual(1);
+    const body = (await blocked.json()) as { ok: boolean; error: string };
+    expect(body.ok).toBe(false);
+    expect(body.error.toLowerCase()).toContain("rate limit");
+  });
 });
