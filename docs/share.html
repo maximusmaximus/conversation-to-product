@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Public Share View — Conversation-to-Product</title>
+  <title>Share View — Conversation-to-Product</title>
   <link rel="stylesheet" href="assets/styles.css" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -13,15 +13,14 @@
       <a class="brand" href="index.html">
         <div class="brand-mark">C2P</div>
         <div>
-          <h1>Public Share View</h1>
-          <div class="brand-sub">Zero-leak shareable plan summary &amp; demo specs only</div>
+          <h1>Share View</h1>
+          <div class="brand-sub">Zero-leak plan summary, decisions &amp; gated interactive demo</div>
         </div>
       </a>
       <nav class="nav" aria-label="Primary Navigation">
-        <a class="nav-link" href="index.html">Portal</a>
+        <a class="nav-link" href="index.html">Studio</a>
         <a class="nav-link" href="pair.html">Pair View</a>
-        <a class="nav-link" href="history.html">History</a>
-        <a class="nav-link active" href="share.html?id=1bit-audio-gtm">Share View</a>
+        <a class="nav-link" href="history.html">Projects</a>
         <a class="nav-link" href="ci-pulse.html">CI Pulse</a>
         <div id="auth-nav-slot" class="auth-nav-slot"></div>
       </nav>
@@ -29,65 +28,39 @@
 
     <div id="share-alert" class="hidden"></div>
 
-    <article id="share-card" class="card">
-      <div class="row" style="justify-content:space-between;align-items:flex-start;">
-        <div class="pill-row">
-          <span class="pill emerald" id="s-vis-pill">Zero-Leak Share</span>
-          <span class="pill cyan" id="s-status">Loading...</span>
-          <span class="pill violet" id="s-deadline">Target: --</span>
-        </div>
-        <div id="share-project-admin-slot"></div>
-      </div>
-      <h2 id="s-title">Loading shared plan...</h2>
-      <p id="s-summary" class="muted"></p>
-      <div class="row" style="margin-top:12px;">
-        <button type="button" class="btn btn-secondary btn-sm" id="copy-link-btn">Copy Share URL</button>
-        <a class="btn btn-primary btn-sm" href="index.html#launcher">Run Your Own Transcript</a>
-      </div>
-    </article>
-
-    <div class="grid-2">
-      <section class="card">
-        <h3>Prioritized Workstreams</h3>
-        <div id="s-workstreams"></div>
-      </section>
-      <section class="card">
-        <h3>Phased Agenda</h3>
-        <div id="s-agenda"></div>
-      </section>
-    </div>
-
-    <div class="grid-2">
-      <section class="card">
-        <h3>Public Demo Specifications</h3>
-        <div id="s-demos"></div>
-      </section>
-      <section class="card">
-        <h3>Key Quotes &amp; Private Tooling Overview</h3>
-        <div id="s-quotes"></div>
-        <div id="s-repos" style="margin-top:12px;"></div>
-      </section>
-    </div>
-
-    <section class="card">
-      <h3>Rate This Output (Helps Improve CI via PRs)</h3>
-      <p class="muted" style="margin-top:0;">
-        Your quick signal tells our CI strategy whether the extraction prompt and Share View layout worked well or needs a PR refinement.
-      </p>
-      <div class="row">
-        <button type="button" class="btn btn-primary btn-sm" id="fb-helpful">Helpful Plan</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="fb-improve">Needs Improvement</button>
-      </div>
-      <div id="fb-note-wrap" class="hidden" style="margin-top:12px;">
-        <div class="row">
-          <div style="flex:1;min-width:220px;">
-            <input type="text" id="fb-note" placeholder="What should be clearer in the generated plan or demos?" />
+    <div id="share-content" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+          <div class="pill-row" style="margin-bottom:0;">
+            <span class="pill emerald" id="s-vis-pill">Zero-Leak Public Share</span>
+            <span class="pill cyan" id="s-deadline">Target: --</span>
           </div>
-          <button type="button" class="btn btn-secondary btn-sm" id="fb-submit-note">Submit to CI</button>
+          <div class="row">
+            <button type="button" class="btn btn-secondary btn-sm" id="copy-link-btn">Copy Share URL</button>
+            <a class="btn btn-primary btn-sm" href="index.html">Open Studio</a>
+            <span id="share-project-admin-slot"></span>
+          </div>
         </div>
+        <div id="share-studio-host"></div>
       </div>
-      <div id="fb-result" class="hidden"></div>
-    </section>
+
+      <section class="card">
+        <h3>Rate This Output (Helps Improve CI via Actionable PRs)</h3>
+        <div class="row">
+          <button type="button" class="btn btn-primary btn-sm" id="fb-helpful">Helpful Plan</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="fb-improve">Needs Improvement</button>
+        </div>
+        <div id="fb-note-wrap" class="hidden" style="margin-top:12px;">
+          <div class="row">
+            <div style="flex:1;min-width:220px;">
+              <input type="text" id="fb-note" placeholder="What should be clearer in the extracted plan or interactive demo?" />
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="fb-submit-note">Submit to CI</button>
+          </div>
+        </div>
+        <div id="fb-result" class="hidden"></div>
+      </section>
+    </div>
 
     <footer class="footer-ci">
       <div id="telemetry-footer" class="row"></div>
@@ -96,6 +69,7 @@
   </div>
 
   <script src="assets/c2p-client.js"></script>
+  <script src="assets/transcript-tools.js"></script>
   <script>
     C2P.bindGlobalErrorTelemetry("share");
     C2P.mountTelemetryToggle("telemetry-footer");
@@ -105,13 +79,15 @@
 
     async function loadShare() {
       const alertEl = document.getElementById("share-alert");
+      const content = document.getElementById("share-content");
       alertEl.className = "hidden";
+
       const res = await C2P.apiFetch("/api/share/" + encodeURIComponent(shareId));
       if (!res.ok || !res.data || !res.data.share) {
-        document.getElementById("share-card").classList.add("hidden");
+        content.classList.add("hidden");
         if (res.status === 403 && res.data && res.data.private) {
           alertEl.className = "alert warn";
-          alertEl.innerHTML = `${C2P.escapeHtml(res.data.error)} <button type="button" class="btn btn-secondary btn-sm" id="share-signin-inline" style="margin-left:8px;">Sign In as Admin</button>`;
+          alertEl.innerHTML = `${C2P.escapeHtml(res.data.error)} <button type="button" class="btn btn-secondary btn-sm" id="share-signin-inline" style="margin-left:8px;">Sign In</button>`;
           const btn = document.getElementById("share-signin-inline");
           if (btn) btn.addEventListener("click", () => C2P.openSignInModal());
         } else {
@@ -120,107 +96,48 @@
         }
         return;
       }
-      document.getElementById("share-card").classList.remove("hidden");
+
       const s = res.data.share;
-      const plan = s.plan || {};
-      document.getElementById("s-title").textContent = s.title;
-      document.getElementById("s-summary").textContent = s.summary;
-      document.getElementById("s-status").textContent = `${s.status} (${s.progress}%)`;
-      document.getElementById("s-deadline").textContent = `Target: ${s.deadline}`;
+      content.classList.remove("hidden");
+      document.getElementById("s-deadline").textContent = "Target: " + (s.deadline || "TBD");
       document.getElementById("s-vis-pill").textContent = s.admin_preview
         ? "Private (Admin Preview)"
+        : s.owner_preview
+        ? "Private (Owner Preview)"
         : "Zero-Leak Public Share";
-      document.getElementById("share-project-admin-slot").innerHTML = C2P.renderProjectAdminLink(
-        s.pairing_code,
-        "Admin"
-      );
-
-      document.getElementById("s-workstreams").innerHTML = (plan.workstreams || [])
-        .map(
-          (w) => `<div class="list-item">
-            <span class="pill ${w.priority === "P0" ? "rose" : w.priority === "P1" ? "cyan" : "amber"}">${C2P.escapeHtml(w.priority)}</span>
-            <strong style="margin-left:6px;">${C2P.escapeHtml(w.title)}</strong>
-            <div class="dim" style="margin-top:4px;">${C2P.escapeHtml(w.outcome)}</div>
-          </div>`
-        )
-        .join("");
-
-      document.getElementById("s-agenda").innerHTML = (plan.agenda || [])
-        .map(
-          (a) => `<div class="list-item">
-            <strong>${C2P.escapeHtml(a.phase)}</strong> <span class="dim">(${C2P.escapeHtml(a.target)})</span>
-            <div class="muted" style="font-size:13px;margin-top:4px;">${C2P.escapeHtml(a.deliverable)}</div>
-          </div>`
-        )
-        .join("");
-
-      document.getElementById("s-demos").innerHTML = (plan.public_demos || [])
-        .map(
-          (d) => `<div class="list-item">
-            <strong>${C2P.escapeHtml(d.headline)}</strong>
-            <div class="dim"><code>${C2P.escapeHtml(d.name)}</code> &bull; max ${C2P.escapeHtml(d.maxButtons)} buttons</div>
-            <div class="muted" style="font-size:13px;margin-top:4px;">${C2P.escapeHtml(d.interactiveGoal)}</div>
-          </div>`
-        )
-        .join("");
-
-      document.getElementById("s-quotes").innerHTML = (plan.key_quotes || [])
-        .map((q) => `<div class="list-item"><em>&ldquo;${C2P.escapeHtml(q)}&rdquo;</em></div>`)
-        .join("");
-
-      document.getElementById("s-repos").innerHTML =
-        `<div class="dim" style="margin-bottom:6px;">Private Tooling Blueprints (names only &mdash; source remains private):</div>` +
-        (plan.private_tooling_repos || [])
-          .map((r) => `<div class="list-item"><code>${C2P.escapeHtml(r.name)}</code> &mdash; <span class="muted">${C2P.escapeHtml(r.description)}</span></div>`)
-          .join("");
+      document.getElementById("share-project-admin-slot").innerHTML = C2P.renderProjectAdminLink(s.pairing_code, "Admin");
+      C2PTools.renderStudioTabs(document.getElementById("share-studio-host"), s);
     }
 
     document.getElementById("copy-link-btn").addEventListener("click", async () => {
       await C2P.copyText(window.location.href);
-      const btn = document.getElementById("copy-link-btn");
-      btn.textContent = "Copied URL!";
-      setTimeout(() => (btn.textContent = "Copy Share URL"), 1400);
+      const b = document.getElementById("copy-link-btn");
+      b.textContent = "Copied URL!";
+      setTimeout(() => (b.textContent = "Copy Share URL"), 1400);
     });
 
     document.getElementById("fb-helpful").addEventListener("click", async () => {
       await C2P.sendSignal(
-        {
-          signal_type: "share_feedback_helpful",
-          surface: "share",
-          severity: "info",
-          category: "usage",
-          summary: "User rated shared plan helpful",
-        },
+        { signal_type: "share_feedback_helpful", surface: "share", severity: "info", category: "usage", summary: "User rated shared plan helpful" },
         { force: true }
       );
       const out = document.getElementById("fb-result");
       out.className = "alert success";
-      out.textContent = "Thanks! Your positive quality signal has been logged in our Cloudflare CI digest.";
+      out.textContent = "Thanks! Positive quality signal recorded.";
     });
 
-    document.getElementById("fb-improve").addEventListener("click", () => {
-      document.getElementById("fb-note-wrap").classList.remove("hidden");
-    });
-
+    document.getElementById("fb-improve").addEventListener("click", () => document.getElementById("fb-note-wrap").classList.remove("hidden"));
     document.getElementById("fb-submit-note").addEventListener("click", async () => {
-      const note = document.getElementById("fb-note").value.trim() || "Share view plan output needs clearer structure";
+      const note = document.getElementById("fb-note").value.trim() || "Share view output needs clearer structure";
       const res = await C2P.sendSignal(
-        {
-          signal_type: "share_feedback_improve",
-          surface: "share",
-          severity: "suggestion",
-          category: "ui",
-          summary: note,
-        },
+        { signal_type: "share_feedback_improve", surface: "share", severity: "suggestion", category: "ui", summary: note },
         { force: true }
       );
       document.getElementById("fb-note").value = "";
       document.getElementById("fb-note-wrap").classList.add("hidden");
       const out = document.getElementById("fb-result");
       out.className = "alert success";
-      out.textContent = res && res.fingerprint
-        ? `Queued for CI proposal ${res.fingerprint} — will be surfaced as a PR for workflow review.`
-        : "Feedback submitted to CI.";
+      out.textContent = res && res.fingerprint ? `Queued proposal ${res.fingerprint} — will trigger a workflow review PR.` : "Feedback submitted.";
     });
 
     C2P.onAuthChange(() => loadShare());

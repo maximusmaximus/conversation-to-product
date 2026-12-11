@@ -44,6 +44,7 @@ REQUIRED_FILES = [
     "docs/config.json",
     "docs/assets/styles.css",
     "docs/assets/c2p-client.js",
+    "docs/assets/transcript-tools.js",
     "config/public-visibility.json",
     "scripts/security_scan.py",
     "scripts/pipeline_cli.py",

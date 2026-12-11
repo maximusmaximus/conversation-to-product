@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Project History — Conversation-to-Product</title>
+  <title>Projects — Conversation-to-Product</title>
   <link rel="stylesheet" href="assets/styles.css" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -13,15 +13,14 @@
       <a class="brand" href="index.html">
         <div class="brand-mark">C2P</div>
         <div>
-          <h1>Project History</h1>
-          <div class="brand-sub">Private by default &mdash; public projects appear only when enabled in Admin</div>
+          <h1>Projects</h1>
+          <div class="brand-sub">Private creator workspaces &amp; dual-gate public showcase</div>
         </div>
       </a>
       <nav class="nav" aria-label="Primary Navigation">
-        <a class="nav-link" href="index.html">Portal</a>
+        <a class="nav-link" href="index.html">Studio</a>
         <a class="nav-link" href="pair.html">Pair View</a>
-        <a class="nav-link active" href="history.html">History</a>
-        <a class="nav-link" href="share.html?id=1bit-audio-gtm">Share View</a>
+        <a class="nav-link active" href="history.html">Projects</a>
         <a class="nav-link" href="ci-pulse.html">CI Pulse</a>
         <div id="auth-nav-slot" class="auth-nav-slot"></div>
       </nav>
@@ -36,7 +35,7 @@
           <button type="button" class="btn btn-secondary btn-sm filter-btn" data-filter="all">All</button>
           <button type="button" class="btn btn-secondary btn-sm filter-btn" data-filter="complete">Complete</button>
           <button type="button" class="btn btn-secondary btn-sm filter-btn" data-filter="active">In Progress</button>
-          <a class="btn btn-primary btn-sm" href="index.html#launcher">+ New Project</a>
+          <a class="btn btn-primary btn-sm" href="index.html">+ New Project</a>
         </div>
       </div>
     </section>
@@ -48,7 +47,7 @@
 
     <footer class="footer-ci">
       <div id="telemetry-footer" class="row"></div>
-      <div>Projects are private by default until authorized by the repo and enabled in Admin</div>
+      <div>Every project is private to its creator until approved via Repo PR + Admin view</div>
     </footer>
   </div>
 
@@ -60,7 +59,7 @@
 
     let allProjects = [];
     let activeFilter = "all";
-    let publicEnabled = false;
+    let scopeLabel = "Public Showcase";
 
     function render() {
       const q = document.getElementById("search-input").value.trim().toLowerCase();
@@ -77,56 +76,60 @@
 
       const list = document.getElementById("history-list");
       if (filtered.length === 0) {
-        if (!C2P.isAdmin() && !publicEnabled) {
+        if (!C2P.isApproved()) {
           list.innerHTML = `<div class="card">
             <div class="pill-row"><span class="pill amber">Private by Default</span></div>
-            <h3 style="margin-bottom:6px;">No Public Projects Enabled</h3>
+            <h3 style="margin-bottom:6px;">No Public Showcase Projects Enabled</h3>
             <p class="muted" style="margin-top:0;">
-              All projects are private by default and only appear publicly when authorized in the repo and explicitly turned ON in the Admin view.
+              All projects start strictly private. Sign in with Google to view your own approved workspace (or explore the zero-write Sample Preview on the Studio page).
             </p>
             <div class="row">
-              <button type="button" class="btn btn-primary btn-sm" id="hist-signin-btn">Sign In as Admin</button>
-              <a class="btn btn-secondary btn-sm" href="index.html#launcher">Start New Private Project</a>
+              <button type="button" class="btn btn-primary btn-sm" id="hist-signin-btn">Sign In / Request Access</button>
+              <a class="btn btn-secondary btn-sm" href="index.html#sample-preview-section">Try Sample Preview</a>
             </div>
           </div>`;
           const btn = document.getElementById("hist-signin-btn");
           if (btn) btn.addEventListener("click", () => C2P.openSignInModal());
           return;
         }
-        list.innerHTML = `<div class="card muted">No matching projects found. <a href="index.html#launcher">Create one from a transcript &rarr;</a></div>`;
+        list.innerHTML = `<div class="card muted">No projects in your ${C2P.escapeHtml(scopeLabel)} yet. <a href="index.html">Drop a transcript in Studio &rarr;</a></div>`;
         return;
       }
 
-      list.innerHTML = filtered
-        .map((p) => {
-          const isDone = p.status === "complete" || p.progress >= 100;
-          const isPub = Boolean(p.is_public && p.visibility === "public");
-          const adminTopRight = C2P.renderProjectAdminLink(p.pairing_code, "Admin");
-          return `<article class="card">
-            <div class="row" style="justify-content:space-between;align-items:flex-start;">
-              <div>
-                <div class="pill-row">
-                  <span class="pill cyan">${C2P.escapeHtml(p.pairing_code)}</span>
-                  <span class="pill ${isPub ? "emerald" : "amber"}">${isPub ? "Public" : "Private"}</span>
-                  <span class="pill ${isDone ? "emerald" : "amber"}">${C2P.escapeHtml(p.status)} (${C2P.escapeHtml(p.progress)}%)</span>
-                  <span class="pill violet">${C2P.escapeHtml(p.source)}</span>
+      list.innerHTML =
+        `<div class="dim" style="margin:0 0 10px;font-weight:700;text-transform:uppercase;">${C2P.escapeHtml(scopeLabel)} (${filtered.length})</div>` +
+        filtered
+          .map((p) => {
+            const isDone = p.status === "complete" || p.progress >= 100;
+            const isPub = Boolean(p.is_public && p.visibility === "public");
+            const reqSt = p.publish_request_status || "none";
+            const adminTopRight = C2P.renderProjectAdminLink(p.pairing_code, "Admin");
+            return `<article class="card">
+              <div class="row" style="justify-content:space-between;align-items:flex-start;">
+                <div>
+                  <div class="pill-row">
+                    <span class="pill cyan">${C2P.escapeHtml(p.pairing_code)}</span>
+                    <span class="pill ${isPub ? "emerald" : "amber"}">${isPub ? "Public" : "Private"}</span>
+                    <span class="pill ${isDone ? "emerald" : "cyan"}">${C2P.escapeHtml(p.status)} (${C2P.escapeHtml(p.progress)}%)</span>
+                    ${p.ai_engine ? `<span class="pill violet">${C2P.escapeHtml(p.ai_engine)}</span>` : ""}
+                    ${reqSt === "requested" ? `<span class="pill amber">Publish Requested</span>` : ""}
+                  </div>
+                  <h3 style="margin-bottom:6px;">${C2P.escapeHtml(p.title)}</h3>
+                  <p class="muted" style="margin:0 0 12px;font-size:14px;">${C2P.escapeHtml(p.summary)}</p>
                 </div>
-                <h3 style="margin-bottom:6px;">${C2P.escapeHtml(p.title)}</h3>
-                <p class="muted" style="margin:0 0 12px;font-size:14px;">${C2P.escapeHtml(p.summary)}</p>
+                <div class="row" style="align-items:center;">
+                  <span class="dim">${C2P.escapeHtml(C2P.formatDate(p.updated_at))}</span>
+                  ${adminTopRight}
+                </div>
               </div>
-              <div class="row" style="align-items:center;">
-                <span class="dim">${C2P.escapeHtml(C2P.formatDate(p.updated_at))}</span>
-                ${adminTopRight}
+              <div class="row">
+                <a class="btn btn-primary btn-sm" href="pair.html?code=${encodeURIComponent(p.pairing_code)}">Open Pair View</a>
+                <a class="btn btn-secondary btn-sm" href="share.html?id=${encodeURIComponent(p.share_id)}">Share View</a>
+                <button type="button" class="btn btn-secondary btn-sm copy-btn" data-code="${C2P.escapeHtml(p.pairing_code)}">Copy Code</button>
               </div>
-            </div>
-            <div class="row">
-              <a class="btn btn-primary btn-sm" href="pair.html?code=${encodeURIComponent(p.pairing_code)}">Track in Pair View</a>
-              <a class="btn btn-secondary btn-sm" href="share.html?id=${encodeURIComponent(p.share_id)}">Share View</a>
-              <button type="button" class="btn btn-secondary btn-sm copy-btn" data-code="${C2P.escapeHtml(p.pairing_code)}">Copy Code</button>
-            </div>
-          </article>`;
-        })
-        .join("");
+            </article>`;
+          })
+          .join("");
 
       list.querySelectorAll(".copy-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
@@ -141,16 +144,26 @@
       const alertEl = document.getElementById("history-alert");
       alertEl.className = "hidden";
 
-      const endpoint = C2P.isAdmin() ? "/api/admin/projects" : "/api/projects?limit=40";
-      const res = await C2P.apiFetch(endpoint);
-      if (!res.ok || !res.data || !Array.isArray(res.data.projects)) {
-        alertEl.className = "alert warn";
-        alertEl.textContent = "Could not load projects right now. Please refresh or check Cloudflare API health.";
-        allProjects = [];
-        publicEnabled = false;
+      if (C2P.isAdmin()) {
+        scopeLabel = "All Workspace Projects (Admin)";
+        const res = await C2P.apiFetch("/api/admin/projects");
+        allProjects = res.ok && res.data && Array.isArray(res.data.projects) ? res.data.projects : [];
+      } else if (C2P.isApproved()) {
+        scopeLabel = "My Private Projects & Public Showcase";
+        const [mineRes, pubRes] = await Promise.all([
+          C2P.apiFetch("/api/my/projects"),
+          C2P.apiFetch("/api/projects?limit=40"),
+        ]);
+        const merged = new Map();
+        for (const p of (mineRes.ok && mineRes.data && mineRes.data.projects) || []) merged.set(p.pairing_code, p);
+        for (const p of (pubRes.ok && pubRes.data && pubRes.data.projects) || []) {
+          if (!merged.has(p.pairing_code)) merged.set(p.pairing_code, p);
+        }
+        allProjects = Array.from(merged.values());
       } else {
-        allProjects = res.data.projects;
-        publicEnabled = C2P.isAdmin() ? true : Boolean(res.data.public_enabled);
+        scopeLabel = "Public Showcase";
+        const res = await C2P.apiFetch("/api/projects?limit=40");
+        allProjects = res.ok && res.data && Array.isArray(res.data.projects) ? res.data.projects : [];
       }
       render();
     }

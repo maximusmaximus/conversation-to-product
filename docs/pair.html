@@ -14,14 +14,13 @@
         <div class="brand-mark">C2P</div>
         <div>
           <h1>Pair View</h1>
-          <div class="brand-sub">Live progress tracker powered by Cloudflare Workers &amp; D1</div>
+          <div class="brand-sub">Live progress, interactive demo preview &amp; export console</div>
         </div>
       </a>
       <nav class="nav" aria-label="Primary Navigation">
-        <a class="nav-link" href="index.html">Portal</a>
+        <a class="nav-link" href="index.html">Studio</a>
         <a class="nav-link active" href="pair.html">Pair View</a>
-        <a class="nav-link" href="history.html">History</a>
-        <a class="nav-link" href="share.html?id=1bit-audio-gtm">Share View</a>
+        <a class="nav-link" href="history.html">Projects</a>
         <a class="nav-link" href="ci-pulse.html">CI Pulse</a>
         <div id="auth-nav-slot" class="auth-nav-slot"></div>
       </nav>
@@ -29,41 +28,40 @@
 
     <section class="card">
       <h2>Connect Pairing Code</h2>
-      <p class="muted" style="margin-top:0;">
-        Paste your <code>CTP-XXXXXX</code> code from Telegram, Hermes, Grokbot, or the Portal.
+      <p class="muted" style="margin-top:0;font-size:13.5px;">
+        Paste a <code>CTP-XXXXXX</code> code from your Studio session or MCP workflow. Private projects require signing in as their approved creator or Admin.
       </p>
       <form id="pair-form" class="row">
         <div style="flex:1;min-width:220px;">
-          <input type="text" id="code-input" placeholder="CTP-1BIT01" aria-label="Pairing code" />
+          <input type="text" id="code-input" placeholder="CTP-XXXXXX" aria-label="Pairing code" />
         </div>
         <button type="submit" class="btn btn-primary" id="connect-btn">Connect &amp; Watch Live</button>
-        <button type="button" class="btn btn-secondary" id="try-seed-btn">Try CTP-1BIT01</button>
       </form>
       <div id="pair-alert" class="hidden"></div>
     </section>
 
     <section id="project-panel" class="hidden">
       <div class="card">
-        <div class="row" style="justify-content:space-between;">
+        <div class="row" style="justify-content:space-between;align-items:flex-start;">
           <div>
             <div class="pill-row">
               <span class="pill cyan" id="p-code-pill">CTP-XXXXXX</span>
+              <span class="pill amber" id="p-vis-pill">Private</span>
               <span class="pill emerald" id="p-status-pill">planning</span>
-              <span class="pill violet" id="p-source-pill">portal</span>
+              <span class="pill violet" id="p-engine-pill">deterministic</span>
             </div>
             <h2 id="p-title" style="margin-bottom:4px;">Loading...</h2>
-            <div class="muted" id="p-summary"></div>
           </div>
           <div class="row">
             <button type="button" class="btn btn-secondary btn-sm" id="copy-code-btn">Copy Code</button>
             <a class="btn btn-primary btn-sm" id="open-share-btn" href="share.html">Share View</a>
+            <button type="button" class="btn btn-secondary btn-sm hidden" id="req-pub-btn">Request Public Showcase</button>
             <span id="pair-project-admin-slot"></span>
           </div>
         </div>
+        <div id="req-pub-alert" class="hidden"></div>
 
-        <div class="progress-track">
-          <div class="progress-fill" id="p-progress-bar" style="width:0%;"></div>
-        </div>
+        <div class="progress-track"><div class="progress-fill" id="p-progress-bar" style="width:0%;"></div></div>
         <div class="row" style="justify-content:space-between;">
           <span>Progress: <strong id="p-percent">0</strong>%</span>
           <span class="dim" id="p-updated">Updated --</span>
@@ -73,38 +71,33 @@
           <div class="step-item" data-stage="planning">1. Planning</div>
           <div class="step-item" data-stage="prioritizing">2. Priorities</div>
           <div class="step-item" data-stage="scaffolding">3. Private Tooling</div>
-          <div class="step-item" data-stage="demos">4. Public Demos</div>
+          <div class="step-item" data-stage="demos">4. Live Demo</div>
           <div class="step-item" data-stage="testing">5. Smoke Tests</div>
           <div class="step-item" data-stage="complete">6. Complete</div>
         </div>
 
         <div class="row" style="margin-top:12px;">
-          <button type="button" class="btn btn-secondary btn-sm" id="advance-stage-btn">Advance Pipeline Stage</button>
+          <button type="button" class="btn btn-secondary btn-sm hidden" id="advance-stage-btn">Advance Pipeline Stage</button>
           <button type="button" class="btn btn-secondary btn-sm" id="refresh-now-btn">Refresh Now</button>
         </div>
       </div>
 
-      <div class="grid-2">
-        <section class="card">
-          <h3>Live Timeline</h3>
-          <div id="p-events"></div>
-        </section>
+      <section class="card" id="pair-studio-card"></section>
 
-        <section class="card">
-          <h3>Generated Outputs</h3>
-          <div id="p-outputs"></div>
-        </section>
-      </div>
+      <section class="card">
+        <h3>Live Status Timeline</h3>
+        <div id="p-events"></div>
+      </section>
     </section>
 
     <section class="card">
       <h3>Spot Friction or Missing Workflow Steps?</h3>
-      <p class="muted" style="margin-top:0;">
-        Every friction report is scrubbed at the edge and queued into our Cloudflare CI Digest so GitHub Actions opens a review PR to improve the product.
+      <p class="muted" style="margin-top:0;font-size:13.5px;">
+        Scrubbed at the edge and promoted into actionable CI proposals for PR-only workflow improvements.
       </p>
       <form id="friction-form" class="row">
         <div style="flex:1;min-width:240px;">
-          <input type="text" id="friction-text" placeholder="Describe what felt confusing, slow, or missing in Pair View..." />
+          <input type="text" id="friction-text" placeholder="Describe what felt confusing, slow, or missing..." />
         </div>
         <button type="submit" class="btn btn-secondary">Send CI Improvement Signal</button>
       </form>
@@ -113,26 +106,24 @@
 
     <footer class="footer-ci">
       <div id="telemetry-footer" class="row"></div>
-      <div>Live polling automatically detects stalls and proposes fixes via PR</div>
+      <div>Stall detection automatically reports anonymized friction to CI</div>
     </footer>
   </div>
 
   <script src="assets/c2p-client.js"></script>
+  <script src="assets/transcript-tools.js"></script>
   <script>
     C2P.bindGlobalErrorTelemetry("pair");
     C2P.mountTelemetryToggle("telemetry-footer");
     C2P.mountAuthNav("auth-nav-slot", "pair");
-    C2P.onAuthChange(() => {
-      if (activeCode) fetchStatus(false);
-    });
 
     const STAGES = [
       { key: "planning", pct: 25, msg: "Structured plan and key quotes verified." },
       { key: "prioritizing", pct: 40, msg: "Workstreams ranked by P0/P1/P2 leverage." },
       { key: "scaffolding", pct: 60, msg: "Private tooling repo blueprints generated." },
-      { key: "demos", pct: 80, msg: "Public-safe GitHub Pages demo specs ready." },
+      { key: "demos", pct: 80, msg: "Interactive demo prototype generated." },
       { key: "testing", pct: 92, msg: "Zero-leak security scan and smoke checks passing." },
-      { key: "complete", pct: 100, msg: "Pipeline complete and public share link verified." },
+      { key: "complete", pct: 100, msg: "Pipeline complete and deliverables verified." },
     ];
 
     let activeCode = "";
@@ -141,6 +132,7 @@
     let lastProgress = null;
     let unchangedPolls = 0;
     let stallReported = false;
+    let renderedStudioCode = "";
 
     function showAlert(type, text) {
       const box = document.getElementById("pair-alert");
@@ -152,31 +144,43 @@
       currentProject = proj;
       document.getElementById("project-panel").classList.remove("hidden");
       document.getElementById("p-code-pill").textContent = proj.pairing_code;
+      const vp = document.getElementById("p-vis-pill");
+      vp.textContent = proj.is_public ? "Public" : "Private";
+      vp.className = "pill " + (proj.is_public ? "emerald" : "amber");
       document.getElementById("p-status-pill").textContent = proj.status;
-      document.getElementById("p-source-pill").textContent = "source: " + proj.source;
+      document.getElementById("p-engine-pill").textContent = proj.ai_engine || "deterministic";
       document.getElementById("p-title").textContent = proj.title;
-      document.getElementById("p-summary").textContent = proj.summary;
       document.getElementById("p-percent").textContent = String(proj.progress);
       document.getElementById("p-progress-bar").style.width = proj.progress + "%";
       document.getElementById("p-updated").textContent = "Updated " + C2P.formatDate(proj.updated_at);
       document.getElementById("open-share-btn").href = "share.html?id=" + encodeURIComponent(proj.share_id);
       document.getElementById("pair-project-admin-slot").innerHTML = C2P.renderProjectAdminLink(proj.pairing_code, "Admin");
 
-      const stageIndex = Math.max(
-        0,
-        STAGES.findIndex((s) => s.key === proj.status)
-      );
+      const advBtn = document.getElementById("advance-stage-btn");
+      advBtn.classList.toggle("hidden", !proj.can_manage);
+      advBtn.disabled = proj.progress >= 100 || proj.status === "complete";
+
+      const reqBtn = document.getElementById("req-pub-btn");
+      if (proj.can_manage && !proj.is_public) {
+        reqBtn.classList.remove("hidden");
+        const isReq = proj.publish_request_status === "requested";
+        reqBtn.textContent = isReq ? "Withdraw Publish Request" : "Request Public Showcase";
+      } else {
+        reqBtn.classList.add("hidden");
+      }
+
+      const stageIndex = Math.max(0, STAGES.findIndex((s) => s.key === proj.status));
       document.querySelectorAll("#p-stepper .step-item").forEach((el, idx) => {
         el.classList.remove("done", "active");
-        if (proj.progress >= 100 || idx < stageIndex) {
-          el.classList.add("done");
-        } else if (idx === stageIndex) {
-          el.classList.add("active");
-        }
+        if (proj.progress >= 100 || idx < stageIndex) el.classList.add("done");
+        else if (idx === stageIndex) el.classList.add("active");
       });
 
-      const advBtn = document.getElementById("advance-stage-btn");
-      advBtn.disabled = proj.progress >= 100 || proj.status === "complete";
+      const studioKey = `${proj.pairing_code}:${proj.demo_allowed}`;
+      if (renderedStudioCode !== studioKey) {
+        renderedStudioCode = studioKey;
+        C2PTools.renderStudioTabs(document.getElementById("pair-studio-card"), proj);
+      }
 
       document.getElementById("p-events").innerHTML =
         (events || [])
@@ -190,24 +194,6 @@
             </div>`
           )
           .join("") || '<p class="dim">No status events yet.</p>';
-
-      const plan = proj.plan || {};
-      const repos = (plan.private_tooling_repos || [])
-        .map((r) => `<li><code>${C2P.escapeHtml(r.name)}</code> (private) &mdash; ${C2P.escapeHtml(r.description)}</li>`)
-        .join("");
-      const demos = (plan.public_demos || [])
-        .map((d) => `<li><strong>${C2P.escapeHtml(d.headline)}</strong> (${C2P.escapeHtml(d.maxButtons)} buttons max)</li>`)
-        .join("");
-      document.getElementById("p-outputs").innerHTML = `
-        <div class="list-item">
-          <strong>Private Tooling Blueprints</strong>
-          <ul style="margin:6px 0 0;padding-left:18px;font-size:13px;">${repos || "<li>Pending scaffolding</li>"}</ul>
-        </div>
-        <div class="list-item">
-          <strong>Public GitHub Pages Demos</strong>
-          <ul style="margin:6px 0 0;padding-left:18px;font-size:13px;">${demos || "<li>Pending demo specs</li>"}</ul>
-        </div>
-      `;
     }
 
     async function fetchStatus(isPoll = false) {
@@ -219,7 +205,7 @@
         if (res.status === 403 && res.data && res.data.private) {
           const box = document.getElementById("pair-alert");
           box.className = "alert warn";
-          box.innerHTML = `${C2P.escapeHtml(res.data.error)} <button type="button" class="btn btn-secondary btn-sm" id="pair-signin-inline" style="margin-left:8px;">Sign In as Admin</button>`;
+          box.innerHTML = `${C2P.escapeHtml(res.data.error)} <button type="button" class="btn btn-secondary btn-sm" id="pair-signin-inline" style="margin-left:8px;">Sign In</button>`;
           const btn = document.getElementById("pair-signin-inline");
           if (btn) btn.addEventListener("click", () => C2P.openSignInModal());
         } else {
@@ -238,7 +224,7 @@
           surface: "pair",
           severity: "info",
           category: "usage",
-          summary: "User connected Pair View to active project",
+          summary: "Connected Pair View to project",
           metadata: { status: proj.status, progress: proj.progress },
         });
       }
@@ -258,13 +244,10 @@
               surface: "pair",
               severity: "warn",
               category: "friction",
-              summary: `Pair View observed 4 unchanged polls at stage '${proj.status}' (${proj.progress}%)`,
+              summary: `Pair View observed 4 unchanged polls at '${proj.status}' (${proj.progress}%)`,
               metadata: { stage: proj.status, progress: proj.progress },
             });
-            showAlert(
-              "warn",
-              "Progress has paused at this stage. An anonymized stall signal was sent to CI; you can also click Advance Pipeline Stage or check your agent runner."
-            );
+            showAlert("warn", "Progress has paused at this stage. An anonymized stall signal was recorded for CI.");
           }
         } else {
           unchangedPolls = 0;
@@ -275,38 +258,47 @@
 
     function connect(rawCode) {
       const cleaned = rawCode.trim().toUpperCase();
-      if (!cleaned) {
-        showAlert("warn", "Enter a pairing code such as CTP-1BIT01.");
-        return;
-      }
+      if (!cleaned) { showAlert("warn", "Enter a CTP-XXXXXX pairing code."); return; }
       activeCode = cleaned;
       lastProgress = null;
       unchangedPolls = 0;
       stallReported = false;
+      renderedStudioCode = "";
       document.getElementById("code-input").value = cleaned;
       const nextUrl = new URL(window.location.href);
       nextUrl.searchParams.set("code", cleaned);
       window.history.replaceState({}, "", nextUrl.toString());
-
       if (pollTimer) clearInterval(pollTimer);
       fetchStatus(false);
       pollTimer = setInterval(() => fetchStatus(true), 6000);
     }
 
-    document.getElementById("pair-form").addEventListener("submit", (e) => {
-      e.preventDefault();
-      connect(document.getElementById("code-input").value);
-    });
-
-    document.getElementById("try-seed-btn").addEventListener("click", () => connect("CTP-1BIT01"));
+    document.getElementById("pair-form").addEventListener("submit", (e) => { e.preventDefault(); connect(document.getElementById("code-input").value); });
     document.getElementById("refresh-now-btn").addEventListener("click", () => fetchStatus(false));
-
     document.getElementById("copy-code-btn").addEventListener("click", async () => {
       if (!currentProject) return;
       await C2P.copyText(currentProject.pairing_code);
-      const btn = document.getElementById("copy-code-btn");
-      btn.textContent = "Copied!";
-      setTimeout(() => (btn.textContent = "Copy Code"), 1400);
+      const b = document.getElementById("copy-code-btn");
+      b.textContent = "Copied!";
+      setTimeout(() => (b.textContent = "Copy Code"), 1400);
+    });
+
+    document.getElementById("req-pub-btn").addEventListener("click", async () => {
+      if (!currentProject) return;
+      const withdraw = currentProject.publish_request_status === "requested";
+      const res = await C2P.apiFetch(`/api/projects/${encodeURIComponent(currentProject.pairing_code)}/request-public`, {
+        method: "POST",
+        body: JSON.stringify({ withdraw, note: withdraw ? "" : "Requested from Pair View" }),
+      });
+      const out = document.getElementById("req-pub-alert");
+      if (res.ok) {
+        out.className = "alert info";
+        out.textContent = withdraw ? "Public showcase request withdrawn." : "Submitted to Admin Publish Requests queue (remains private until repo PR + Admin approval).";
+        fetchStatus(false);
+      } else {
+        out.className = "alert error";
+        out.textContent = (res.data && res.data.error) || "Could not update request.";
+      }
     });
 
     document.getElementById("advance-stage-btn").addEventListener("click", async () => {
@@ -315,12 +307,7 @@
       const next = STAGES[Math.min(STAGES.length - 1, Math.max(0, curIdx) + 1)];
       await C2P.apiFetch("/api/projects/" + encodeURIComponent(currentProject.pairing_code) + "/status", {
         method: "PATCH",
-        body: JSON.stringify({
-          status: next.key,
-          progress: next.pct,
-          message: next.msg,
-          surface: "pair",
-        }),
+        body: JSON.stringify({ status: next.key, progress: next.pct, message: next.msg, surface: "pair" }),
       });
       fetchStatus(false);
     });
@@ -332,22 +319,15 @@
       const text = input.value.trim();
       if (text.length < 6) return;
       const res = await C2P.sendSignal(
-        {
-          signal_type: "user_suggestion",
-          surface: "pair",
-          severity: "suggestion",
-          category: "ui",
-          summary: text,
-        },
+        { signal_type: "user_suggestion", surface: "pair", severity: "suggestion", category: "ui", summary: text },
         { force: true }
       );
       input.value = "";
       out.className = "alert success";
-      out.textContent = res && res.fingerprint
-        ? `Signal queued (fingerprint ${res.fingerprint}) — our dogfood CI will surface this in a workflow PR for review.`
-        : "Signal submitted to CI.";
+      out.textContent = res && res.fingerprint ? `Signal queued (${res.fingerprint}) for our actionable PR-only CI loop.` : "Signal submitted.";
     });
 
+    C2P.onAuthChange(() => { if (activeCode) fetchStatus(false); });
     const initialCode = new URLSearchParams(window.location.search).get("code");
     if (initialCode) connect(initialCode);
   </script>
