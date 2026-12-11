@@ -8,17 +8,19 @@
 | Metric | Value |
 | --- | ---: |
 | Tracked Projects | 1 |
-| Total Anonymized Signals | 6 |
+| Total Anonymized Signals | 34 |
 | Actionable Friction / Suggestions | 0 |
-| Unique Anonymous Daily Sessions | 4 |
+| Unique Anonymous Daily Sessions | 17 |
 
 ## Active User Surfaces
 
 | Surface | Signals |
 | --- | ---: |
-| `dogfood` | 2 |
-| `mcp` | 2 |
-| `share` | 2 |
+| `mcp` | 13 |
+| `dogfood` | 12 |
+| `portal` | 5 |
+| `share` | 3 |
+| `pair` | 1 |
 
 ## Prioritized CI & Workflow Improvement Proposals
 
