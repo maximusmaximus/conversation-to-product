@@ -281,7 +281,12 @@ export async function getCiDigest(db: D1Database, repoName: string) {
         first_seen_at: string;
         last_seen_at: string;
       }>(),
-    db.prepare(`SELECT COUNT(*) AS count FROM projects`).first<{ count: number }>(),
+    db
+      .prepare(
+        `SELECT COUNT(*) AS count FROM projects
+         WHERE is_public = 1 AND visibility = 'public' AND admin_public_enabled = 1`
+      )
+      .first<{ count: number }>(),
   ]);
 
   return {

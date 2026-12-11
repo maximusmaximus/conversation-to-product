@@ -1,28 +1,50 @@
 /**
- * auth.ts — Google Identity verification, signed HMAC-SHA256 Admin JWTs, and fail-closed session guards.
+ * auth.ts — Google Identity verification, invite-only approval queue lookup,
+ * signed HMAC-SHA256 session JWTs, and fail-closed role/ownership resolution.
  *
- * Sole Admin identity is enforced dynamically against the Cloudflare Worker secret `ADMIN_EMAIL`
- * using constant-time SHA-256 comparison (`timingSafeTokenMatch`). Zero secrets live in source code.
+ * Sole Admin identity is enforced dynamically against Cloudflare secret `ADMIN_EMAIL`
+ * using constant-time SHA-256 comparison (`timingSafeTokenMatch`).
  */
 
 import { timingSafeTokenMatch } from "./sanitize";
+
+export type ApprovalStatus = "pending" | "approved" | "rejected";
+export type UserRole = "admin" | "user";
 
 export interface SessionClaims {
   sub: string;
   email: string;
   name: string;
   avatar?: string;
-  role: "admin" | "user";
+  role: UserRole;
   exp: number;
+}
+
+export interface UserRecord {
+  id: string;
+  google_sub: string;
+  email: string;
+  display_name: string;
+  avatar_url: string | null;
+  role: UserRole;
+  approval_status: ApprovalStatus;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+  updated_at: string;
+  last_login_at: string | null;
 }
 
 export interface AuthContext {
   authenticated: boolean;
   isAdmin: boolean;
+  isApproved: boolean;
+  userId: string;
   email: string;
   name: string;
   avatar?: string;
-  role: "admin" | "user";
+  role: UserRole;
+  approvalStatus: ApprovalStatus;
   authMethod: "google_jwt" | "operator_token";
 }
 
@@ -118,42 +140,180 @@ export async function verifyGoogleIdToken(
   };
 }
 
+/**
+ * Create or update a Google-authenticated user in D1.
+ * New non-admin users always start as `approval_status = 'pending'`.
+ * Verified `ADMIN_EMAIL` is automatically promoted to `admin` + `approved`.
+ */
+export async function upsertGoogleUser(
+  env: Env,
+  googleUser: { sub: string; email: string; name: string; picture?: string }
+): Promise<{ user: UserRecord; isNew: boolean }> {
+  const now = new Date().toISOString();
+  const adminMatch = await isSoleAdminEmail(googleUser.email, env);
+  const role: UserRole = adminMatch ? "admin" : "user";
+
+  const existing = await env.DB.prepare(
+    `SELECT id, google_sub, email, display_name, avatar_url, role, approval_status,
+            reviewed_by, reviewed_at, created_at, updated_at, last_login_at
+     FROM users
+     WHERE google_sub = ? OR LOWER(email) = LOWER(?)`
+  )
+    .bind(googleUser.sub, googleUser.email)
+    .first<UserRecord>();
+
+  if (existing) {
+    const approvalStatus: ApprovalStatus = adminMatch ? "approved" : existing.approval_status;
+    await env.DB.prepare(
+      `UPDATE users
+       SET google_sub = ?, email = ?, display_name = ?, avatar_url = ?, role = ?,
+           approval_status = ?, last_login_at = ?, updated_at = ?
+       WHERE id = ?`
+    )
+      .bind(
+        googleUser.sub,
+        googleUser.email,
+        googleUser.name.slice(0, 120),
+        googleUser.picture ?? null,
+        role,
+        approvalStatus,
+        now,
+        now,
+        existing.id
+      )
+      .run();
+
+    return {
+      isNew: false,
+      user: {
+        ...existing,
+        google_sub: googleUser.sub,
+        email: googleUser.email,
+        display_name: googleUser.name.slice(0, 120),
+        avatar_url: googleUser.picture ?? null,
+        role,
+        approval_status: approvalStatus,
+        last_login_at: now,
+        updated_at: now,
+      },
+    };
+  }
+
+  const id = crypto.randomUUID();
+  const approvalStatus: ApprovalStatus = adminMatch ? "approved" : "pending";
+  await env.DB.prepare(
+    `INSERT INTO users (
+       id, google_sub, email, display_name, avatar_url, role, approval_status,
+       reviewed_by, reviewed_at, created_at, updated_at, last_login_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  )
+    .bind(
+      id,
+      googleUser.sub,
+      googleUser.email,
+      googleUser.name.slice(0, 120),
+      googleUser.picture ?? null,
+      role,
+      approvalStatus,
+      adminMatch ? googleUser.email : null,
+      adminMatch ? now : null,
+      now,
+      now,
+      now
+    )
+    .run();
+
+  return {
+    isNew: true,
+    user: {
+      id,
+      google_sub: googleUser.sub,
+      email: googleUser.email,
+      display_name: googleUser.name.slice(0, 120),
+      avatar_url: googleUser.picture ?? null,
+      role,
+      approval_status: approvalStatus,
+      reviewed_by: adminMatch ? googleUser.email : null,
+      reviewed_at: adminMatch ? now : null,
+      created_at: now,
+      updated_at: now,
+      last_login_at: now,
+    },
+  };
+}
+
 export async function resolveAuth(request: Request, env: Env): Promise<AuthContext | null> {
   const authHeader = request.headers.get("Authorization") ?? "";
   if (!authHeader.startsWith("Bearer ")) return null;
   const token = authHeader.slice(7).trim();
   if (!token) return null;
 
-  // 1. Check signed Google session JWT
+  // 1. Check signed Google session JWT and fetch live approval_status from D1
   const sessionSecret = getOptionalSecret(env, "SESSION_SECRET");
   if (sessionSecret) {
     const claims = await verifySessionJwt(token, sessionSecret);
     if (claims) {
       const admin = await isSoleAdminEmail(claims.email, env);
+      const dbUser = await env.DB.prepare(
+        `SELECT id, email, display_name, avatar_url, approval_status
+         FROM users
+         WHERE id = ? OR google_sub = ? OR LOWER(email) = LOWER(?)`
+      )
+        .bind(claims.sub, claims.sub, claims.email)
+        .first<{
+          id: string;
+          email: string;
+          display_name: string;
+          avatar_url: string | null;
+          approval_status: ApprovalStatus;
+        }>();
+
+      const approvalStatus: ApprovalStatus = admin
+        ? "approved"
+        : dbUser?.approval_status ?? "pending";
+
       return {
         authenticated: true,
         isAdmin: admin,
-        email: claims.email,
-        name: claims.name,
-        avatar: claims.avatar,
+        isApproved: admin || approvalStatus === "approved",
+        userId: dbUser?.id ?? claims.sub,
+        email: dbUser?.email ?? claims.email,
+        name: dbUser?.display_name ?? claims.name,
+        avatar: dbUser?.avatar_url ?? claims.avatar,
         role: admin ? "admin" : "user",
+        approvalStatus,
         authMethod: "google_jwt",
       };
     }
   }
 
-  // 2. Check optional repo/operator bearer token for CLI/GitHub Actions visibility sync
+  // 2. Check optional repo/operator bearer token for CI sync & automated agent MCP calls
   const operatorToken = getOptionalSecret(env, "OPERATOR_ADMIN_TOKEN");
   if (operatorToken && (await timingSafeTokenMatch(token, operatorToken))) {
     return {
       authenticated: true,
       isAdmin: true,
+      isApproved: true,
+      userId: "operator",
       email: "repo-operator",
       name: "Repo Operator",
       role: "admin",
+      approvalStatus: "approved",
       authMethod: "operator_token",
     };
   }
 
   return null;
+}
+
+export function isProjectOwner(
+  auth: AuthContext | null,
+  ownerUserId: string | null | undefined,
+  ownerEmail?: string | null
+): boolean {
+  if (!auth || !auth.authenticated) return false;
+  if (auth.isAdmin) return true;
+  if (ownerUserId && auth.userId === ownerUserId) return true;
+  if (ownerEmail && auth.email && ownerEmail.toLowerCase() === auth.email.toLowerCase()) return true;
+  return false;
 }
