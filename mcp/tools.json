@@ -2,88 +2,132 @@
   "endpoint": "https://conversation-to-product-api.maxinfeld-artshow.workers.dev/mcp",
   "protocol": "jsonrpc-2.0-http",
   "pr_policy": "pr-only-review-required",
+  "authentication": {
+    "scheme": "Bearer",
+    "open_methods": [
+      "initialize",
+      "notifications/initialized",
+      "ping",
+      "tools/list"
+    ],
+    "open_tools": [
+      "list_history",
+      "get_ci_digest"
+    ],
+    "authenticated_write_tools": [
+      "create_plan",
+      "scaffold_private_repo",
+      "generate_demo",
+      "update_status",
+      "report_signal"
+    ],
+    "accepted_tokens": [
+      "Admin session JWT (Google Sign-In)",
+      "Approved creator session JWT (scoped strictly to owned projects)",
+      "OPERATOR_ADMIN_TOKEN (automation and trusted operator agents)"
+    ]
+  },
   "tools": [
     {
       "name": "create_plan",
-      "description": "Generate a zero-leak structured plan, private tooling blueprints, public demo specs, and a live CTP-XXXXXX pairing code from a transcript",
+      "authRequired": true,
+      "description": "[Auth required] Synthesize a zero-leak private structured plan (Workers AI with deterministic fallback), interactive HTML demo, and CTP-XXXXXX pairing code.",
       "inputSchema": {
         "type": "object",
         "required": ["transcript"],
         "properties": {
-          "transcript": {"type": "string"},
-          "title": {"type": "string"},
-          "deadline": {"type": "string"}
+          "transcript": {
+            "type": "string",
+            "description": "Raw or WebVTT/SRT planning conversation"
+          },
+          "title": {
+            "type": "string",
+            "description": "Optional explicit project title"
+          },
+          "deadline": {
+            "type": "string",
+            "description": "Optional target deadline (e.g. 2026-12-19)"
+          }
         }
       }
     },
     {
       "name": "scaffold_private_repo",
-      "description": "Record a private tooling repository blueprint and update live pairing status for PR-reviewed execution",
+      "authRequired": true,
+      "description": "[Auth required] Record a private tooling repository blueprint and update the owner's project status for PR-reviewed execution.",
       "inputSchema": {
         "type": "object",
         "required": ["name", "description"],
         "properties": {
-          "name": {"type": "string"},
-          "description": {"type": "string"},
-          "pairing_code": {"type": "string"}
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "pairing_code": { "type": "string" }
         }
       }
     },
     {
       "name": "generate_demo",
-      "description": "Generate a public-safe GitHub Pages demo specification (<=3 buttons) for a component",
+      "authRequired": true,
+      "description": "[Auth required] Record a public-safe GitHub Pages demo specification (<=3 buttons) for an owned component.",
       "inputSchema": {
         "type": "object",
         "required": ["component", "content"],
         "properties": {
-          "component": {"type": "string"},
-          "content": {"type": "string"},
-          "pairing_code": {"type": "string"}
+          "component": { "type": "string" },
+          "content": { "type": "string" },
+          "pairing_code": { "type": "string" }
         }
       }
     },
     {
       "name": "update_status",
-      "description": "Update live project status and progress percentage for the Pair View",
+      "authRequired": true,
+      "description": "[Auth required] Update live project status and progress percentage for the Pair View (owner or Admin only).",
       "inputSchema": {
         "type": "object",
         "required": ["pairing_code", "status", "progress"],
         "properties": {
-          "pairing_code": {"type": "string"},
-          "status": {"type": "string"},
-          "progress": {"type": "number"},
-          "message": {"type": "string"}
+          "pairing_code": { "type": "string" },
+          "status": { "type": "string" },
+          "progress": { "type": "number" },
+          "message": { "type": "string" }
         }
       }
     },
     {
       "name": "list_history",
-      "description": "List recent public-safe Conversation-to-Product projects and shareable links",
+      "authRequired": false,
+      "description": "List publicly dual-gated projects (plus the authenticated creator's private projects).",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "limit": {"type": "number"}
+          "limit": { "type": "number" }
         }
       }
     },
     {
       "name": "report_signal",
-      "description": "Submit an anonymized zero-leak usage, friction, or workflow improvement signal to fuel PR-only CI updates",
+      "authRequired": true,
+      "description": "[Auth required] Submit an anonymized usage, friction, or improvement signal to fuel actionable PR-only CI updates.",
       "inputSchema": {
         "type": "object",
         "required": ["signal_type", "summary"],
         "properties": {
-          "signal_type": {"type": "string"},
-          "surface": {"type": "string"},
-          "severity": {"type": "string", "enum": ["info", "warn", "error", "suggestion"]},
-          "category": {"type": "string"},
-          "summary": {"type": "string"}
+          "signal_type": { "type": "string" },
+          "surface": { "type": "string" },
+          "severity": {
+            "type": "string",
+            "enum": ["info", "warn", "error", "suggestion"]
+          },
+          "category": { "type": "string" },
+          "summary": { "type": "string" }
         }
       }
     },
     {
       "name": "get_ci_digest",
-      "description": "Retrieve the live anonymized user-signal CI digest and queued workflow improvement proposals from Cloudflare D1",
+      "authRequired": false,
+      "description": "Retrieve the live anonymized user-signal CI digest and queued workflow improvement proposals.",
       "inputSchema": {
         "type": "object",
         "properties": {}

@@ -65,6 +65,82 @@ def redact_sensitive(text: str) -> str:
     return cleaned
 
 
+VTT_TS_RE = re.compile(r"^\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3}\s*-->\s*\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3}.*$")
+SPEAKER_RE = re.compile(r"^([A-Z][A-Za-z0-9 ._-]{1,28}):\s+(.+)$")
+VOICE_TAG_RE = re.compile(r"^<v(?:\.[^>\s]+)?\s+([^>]+)>(.*)$", re.IGNORECASE)
+CUE_TAG_RE = re.compile(r"</?(?:c|i|b|u|v|lang|ruby|rt)(?:\.[^>\s]+)?[^>]*>", re.IGNORECASE)
+
+
+def normalize_transcript(raw: str) -> str:
+    """Strip WebVTT/SRT headers, cue indices, timestamps, and merge consecutive speaker lines."""
+    lines = raw.lstrip("\ufeff").splitlines()
+    out: List[str] = []
+    skip_block = False
+    last_speaker = ""
+
+    for raw_line in lines:
+        line = raw_line.strip()
+        if not line:
+            skip_block = False
+            continue
+        if re.match(r"^(?:WEBVTT|STYLE|REGION)\b", line, re.IGNORECASE) or line.startswith("NOTE"):
+            skip_block = not line.upper().startswith("WEBVTT")
+            continue
+        if skip_block or line.isdigit() or VTT_TS_RE.match(line):
+            continue
+        vm = VOICE_TAG_RE.match(line)
+        if vm:
+            rest = re.sub(r"</?[^>]+>", "", vm.group(2)).strip()
+            if not rest:
+                continue
+            line = f"{vm.group(1).strip()}: {rest}"
+        else:
+            line = CUE_TAG_RE.sub("", line).strip()
+        if not line:
+            continue
+        sm = SPEAKER_RE.match(line)
+        if sm and not line.startswith("http"):
+            speaker, body = sm.group(1).strip(), sm.group(2).strip()
+            if speaker == last_speaker and out and len(out[-1]) < 280:
+                out[-1] = f"{out[-1]} {body}"
+            else:
+                out.append(f"{speaker}: {body}")
+                last_speaker = speaker
+        else:
+            last_speaker = ""
+            out.append(line)
+    return "\n".join(out)
+
+
+def extract_conversation_insights(clean_transcript: str) -> Dict[str, List[str]]:
+    speakers: List[str] = []
+    seen_speakers = set()
+    decisions: List[str] = []
+    open_questions: List[str] = []
+    for raw_line in clean_transcript.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        body = line
+        sm = SPEAKER_RE.match(line)
+        if sm and not line.startswith("http"):
+            sp = sm.group(1).strip()
+            if sp not in seen_speakers:
+                seen_speakers.add(sp)
+                speakers.append(sp)
+            body = sm.group(2).strip()
+        low = body.lower()
+        if "?" in body and len(body) >= 16 and len(open_questions) < 5:
+            open_questions.append(body[:180])
+        if (
+            re.search(r"\b(agreed|decided|decision|let's|we will|we'll|default to|must keep)\b", low)
+            and len(body) >= 16
+            and len(decisions) < 5
+        ):
+            decisions.append(body[:180])
+    return {"speakers": speakers[:12], "decisions": decisions, "open_questions": open_questions}
+
+
 def generate_pairing_code() -> str:
     """Generate a cryptographically random CTP-XXXXXX pairing code."""
     suffix = "".join(secrets.choice(PAIRING_ALPHABET) for _ in range(6))
@@ -206,9 +282,10 @@ def build_product_package(
     pairing_code: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Run the full deterministic conversation-to-product pipeline."""
-    clean_transcript = redact_sensitive(transcript.strip())
+    clean_transcript = redact_sensitive(normalize_transcript(transcript.strip()))
     resolved_title = redact_sensitive(title) if title else extract_title(clean_transcript)
     code = pairing_code or generate_pairing_code()
+    insights = extract_conversation_insights(clean_transcript)
     workstreams = extract_workstreams(clean_transcript)
     quotes = extract_quotes(clean_transcript)
     private_repos = infer_private_repos(resolved_title, clean_transcript)
@@ -230,6 +307,9 @@ def build_product_package(
         "is_public": False,
         "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "summary": summary,
+        "speakers": insights["speakers"],
+        "decisions": insights["decisions"],
+        "open_questions": insights["open_questions"],
         "workstreams": workstreams,
         "agenda": agenda,
         "key_quotes": quotes,
