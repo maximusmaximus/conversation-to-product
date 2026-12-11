@@ -10,12 +10,14 @@ export default defineConfig(async () => {
     plugins: [
       cloudflareTest({
         wrangler: { configPath: "./wrangler.jsonc" },
+        remoteBindings: false,
         miniflare: {
           bindings: {
             TEST_MIGRATIONS: migrations,
             ADMIN_EMAIL: "admin@example.com",
             GOOGLE_CLIENT_ID: "placeholder-client.apps.googleusercontent.com",
             SESSION_SECRET: "placeholder-local-test-signing-key",
+            OPERATOR_ADMIN_TOKEN: "placeholder-local-operator-token",
           },
         },
       }),

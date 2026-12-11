@@ -2,7 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "conversation-to-product-api",
   "main": "src/index.ts",
-  "compatibility_date": "2026-12-05",
+  "compatibility_date": "2026-12-11",
   "compatibility_flags": ["nodejs_compat"],
   "observability": {
     "enabled": true,
@@ -19,7 +19,11 @@
     "ALLOWED_ORIGIN": "https://maximusmaximus.github.io",
     "FRONTEND_PORTAL_URL": "https://maximusmaximus.github.io/conversation-to-product/",
     "GITHUB_REPO": "maximusmaximus/conversation-to-product",
-    "API_VERSION": "1.0.0"
+    "API_VERSION": "2.0.0",
+    "WORKERS_AI_MODEL": "@cf/meta/llama-3.1-8b-instruct-fast"
+  },
+  "ai": {
+    "binding": "AI"
   },
   "d1_databases": [
     {
@@ -35,7 +39,7 @@
   // Secrets (set via `npx wrangler secret put <NAME>` — never commit values):
   // - ADMIN_EMAIL           (sole administrator Google email for Admin View)
   // - GOOGLE_CLIENT_ID      (Google OAuth Web Client ID authorized for GitHub Pages origin)
-  // - SESSION_SECRET        (HMAC-SHA256 signing secret for Admin session JWTs)
-  // - OPERATOR_ADMIN_TOKEN  (optional repo/CLI bearer token for automated visibility sync)
+  // - SESSION_SECRET        (HMAC-SHA256 signing key for session JWTs and daily IP rate-limit hashes)
+  // - OPERATOR_ADMIN_TOKEN  (repo/CLI/agent bearer token for automated sync & MCP automation)
   // - GITHUB_DISPATCH_TOKEN (optional PAT to fire repository_dispatch on user-signal spikes)
 }

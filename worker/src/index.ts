@@ -1,24 +1,31 @@
 /**
- * index.ts — Conversation-to-Product Cloudflare Worker API.
+ * index.ts — Conversation-to-Product v2.0 Flagship Cloudflare Worker API.
  *
- * Security & Visibility Model:
- * - Every project is created PRIVATE by default (`is_public = 0`, `visibility = 'private'`).
- * - Only the repository (`config/public-visibility.json` synced from `main`) authorizes a
- *   project to become public (`repo_public_allowed = 1`), and public viewing only activates
- *   when explicitly turned ON in the Admin view (`admin_public_enabled = 1` + global switches).
- * - Sole Admin authentication uses Google Identity ID Tokens verified against `GOOGLE_CLIENT_ID`
- *   and constant-time compared against secret `ADMIN_EMAIL` -> signed HMAC-SHA256 JWT (`SESSION_SECRET`).
+ * Security & Product Architecture:
+ * - Invite-only Google Sign-In with Admin approval queue (`pending` -> `approved` / `rejected`).
+ * - Verified `ADMIN_EMAIL` auto-promoted to sole `admin` (constant-time comparison).
+ * - Projects default strictly to PRIVATE (`is_public = 0`, `visibility = 'private'`) with
+ *   per-creator ownership (`owner_user_id`).
+ * - Cloudflare Workers AI (`env.AI`) synthesizes pre-redacted transcripts (`.vtt`/`.srt`/`.md`/text)
+ *   into structured plans + sandboxed interactive HTML demos, with speaker-aware deterministic fallback.
+ * - Creators can submit "Request Public Showcase"; public visibility activates ONLY via the
+ *   Repo (`config/public-visibility.json`) + Admin dual gate (enforcing History, Pair, Share,
+ *   and Demo iframe surfaces independently).
+ * - ALL MCP write tools require Bearer auth (Admin JWT, approved creator JWT, or `OPERATOR_ADMIN_TOKEN`).
+ * - Edge rate limiting uses daily-rotated HMAC-SHA256 of `CF-Connecting-IP` (zero raw IPs stored).
  */
 
 import {
+  type ApprovalStatus,
   getOptionalSecret,
-  isSoleAdminEmail,
+  isProjectOwner,
   resolveAuth,
   signSessionJwt,
+  upsertGoogleUser,
   verifyGoogleIdToken,
 } from "./auth";
 import { handleMcpRequest } from "./mcp";
-import { buildPlanFromTranscript } from "./planner";
+import { buildInteractiveDemoHtml, type StructuredPlan, synthesizePlanWithAi } from "./planner";
 import {
   checkRateLimit,
   pruneExpiredRateLimits,
@@ -45,10 +52,40 @@ import {
   getGlobalVisibilitySettings,
   isProjectEffectivelyPublic,
   recordVisibilityAudit,
-  RepoVisibilityPolicy,
+  type RepoVisibilityPolicy,
   setProjectVisibilityByAdmin,
   updateGlobalVisibilitySettings,
 } from "./visibility";
+
+const VALID_APPROVAL_STATUSES = new Set<ApprovalStatus>(["pending", "approved", "rejected"]);
+
+interface ProjectRow {
+  id: string;
+  pairing_code: string;
+  share_id: string;
+  title: string;
+  deadline: string;
+  status: string;
+  progress: number;
+  source: string;
+  summary: string;
+  plan_json: string;
+  visibility: string;
+  is_public: number;
+  repo_public_allowed: number;
+  admin_public_enabled: number;
+  owner_user_id: string | null;
+  owner_email: string | null;
+  owner_name: string | null;
+  ai_engine: string | null;
+  ai_model: string | null;
+  demo_html: string | null;
+  publish_request_status: string | null;
+  publish_request_note: string | null;
+  publish_requested_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
 
 function resolveCorsOrigin(request: Request, env: Env): string {
   const origin = request.headers.get("Origin");
@@ -101,6 +138,31 @@ function safeParseJson<T>(raw: string, fallback: T): T {
   }
 }
 
+function ensureDemoHtml(row: ProjectRow, plan: StructuredPlan): string {
+  if (row.demo_html && row.demo_html.trim().startsWith("<!DOCTYPE html")) {
+    return row.demo_html;
+  }
+  return buildInteractiveDemoHtml({
+    title: row.title,
+    summary: row.summary,
+    pairingCode: row.pairing_code,
+    deadline: row.deadline,
+    plan: {
+      engine: plan.engine ?? "deterministic",
+      model: plan.model ?? null,
+      speakers: Array.isArray(plan.speakers) ? plan.speakers : [],
+      decisions: Array.isArray(plan.decisions) ? plan.decisions : [],
+      open_questions: Array.isArray(plan.open_questions) ? plan.open_questions : [],
+      workstreams: Array.isArray(plan.workstreams) ? plan.workstreams : [],
+      agenda: Array.isArray(plan.agenda) ? plan.agenda : [],
+      key_quotes: Array.isArray(plan.key_quotes) ? plan.key_quotes : [],
+      private_tooling_repos: Array.isArray(plan.private_tooling_repos) ? plan.private_tooling_repos : [],
+      public_demos: Array.isArray(plan.public_demos) ? plan.public_demos : [],
+      agent_prompts: plan.agent_prompts ?? { hermes: "", grokbot: "" },
+    },
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -111,7 +173,8 @@ export default {
     }
 
     try {
-      const sessionHash = await computeSessionHash(request);
+      const hmacSecret = getOptionalSecret(env, "SESSION_SECRET");
+      const sessionHash = await computeSessionHash(request, hmacSecret);
       console.log(
         JSON.stringify({
           message: "incoming_request",
@@ -121,17 +184,15 @@ export default {
         })
       );
 
-      // 1. Health & Public Config Discovery
+      // 1. Health & Public Config Discovery (never leaks private project volume to public callers)
       if ((path === "/" || path === "/api/health") && request.method === "GET") {
         const [counts, settings] = await Promise.all([
           env.DB.prepare(
             `SELECT
-               (SELECT COUNT(*) FROM projects) AS projects,
                (SELECT COUNT(*) FROM projects WHERE is_public = 1 AND visibility = 'public' AND admin_public_enabled = 1) AS public_projects,
                (SELECT COUNT(*) FROM usage_signals) AS signals,
                (SELECT COUNT(*) FROM ci_proposals WHERE status = 'queued') AS queued_proposals`
           ).first<{
-            projects: number;
             public_projects: number;
             signals: number;
             queued_proposals: number;
@@ -148,6 +209,9 @@ export default {
             portal_url: env.FRONTEND_PORTAL_URL,
             pr_policy: "pr-only-review-required",
             default_visibility: "private",
+            access_mode: "invite-only-approval-queue",
+            workers_ai_enabled: Boolean(env.AI),
+            workers_ai_model: env.WORKERS_AI_MODEL,
             google_auth_enabled: Boolean(getOptionalSecret(env, "GOOGLE_CLIENT_ID")),
             visibility_policy: {
               require_repo_approval: settings.require_repo_approval,
@@ -156,26 +220,7 @@ export default {
               public_share_enabled: settings.public_share_enabled,
               public_demos_enabled: settings.public_demos_enabled,
             },
-            counts: counts ?? { projects: 0, public_projects: 0, signals: 0, queued_proposals: 0 },
-            endpoints: [
-              "GET /api/health",
-              "GET /api/public/config",
-              "POST /api/auth/google",
-              "GET /api/auth/me",
-              "GET /api/projects",
-              "POST /api/projects",
-              "GET /api/projects/:code",
-              "PATCH /api/projects/:code/status",
-              "GET /api/share/:shareId",
-              "GET /api/admin/overview",
-              "GET /api/admin/projects",
-              "PATCH /api/admin/visibility",
-              "PATCH /api/admin/projects/:code/visibility",
-              "POST /api/admin/visibility/sync-repo",
-              "POST /api/signals",
-              "GET /api/ci/digest",
-              "POST /mcp",
-            ],
+            counts: counts ?? { public_projects: 0, signals: 0, queued_proposals: 0 },
           },
           200,
           request,
@@ -189,8 +234,11 @@ export default {
         return jsonResponse(
           {
             ok: true,
+            version: env.API_VERSION,
+            accessMode: "invite-only-approval-queue",
             googleAuthEnabled: Boolean(googleClientId),
             googleClientId,
+            workersAiEnabled: Boolean(env.AI),
             defaultProjectVisibility: "private",
             requireRepoApproval: settings.require_repo_approval,
             publicSurfaces: {
@@ -208,13 +256,13 @@ export default {
         );
       }
 
-      // 2. Google Identity Login & Session Check
+      // 2. Google Identity Login & Invite-Only Approval Upsert
       if (path === "/api/auth/google" && request.method === "POST") {
         const googleClientId = getOptionalSecret(env, "GOOGLE_CLIENT_ID");
         const sessionSecret = getOptionalSecret(env, "SESSION_SECRET");
         if (!googleClientId || !sessionSecret) {
           return jsonResponse(
-            { ok: false, error: "Google Admin authentication secrets are not configured on this Worker." },
+            { ok: false, error: "Google authentication secrets are not configured on this Worker." },
             503,
             request,
             env
@@ -231,17 +279,18 @@ export default {
           return jsonResponse({ ok: false, error: "Invalid or unverified Google ID token" }, 401, request, env);
         }
 
-        const isAdmin = await isSoleAdminEmail(googleUser.email, env);
-        const role: "admin" | "user" = isAdmin ? "admin" : "user";
+        const { user, isNew } = await upsertGoogleUser(env, googleUser);
+        const isAdmin = user.role === "admin";
+        const isApproved = isAdmin || user.approval_status === "approved";
         const exp = Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7;
 
         const token = await signSessionJwt(
           {
-            sub: googleUser.sub,
-            email: googleUser.email,
-            name: googleUser.name,
-            avatar: googleUser.picture,
-            role,
+            sub: user.id,
+            email: user.email,
+            name: user.display_name,
+            avatar: user.avatar_url ?? undefined,
+            role: user.role,
             exp,
           },
           sessionSecret
@@ -251,11 +300,15 @@ export default {
           recordUsageSignal(
             env.DB,
             {
-              signal_type: isAdmin ? "admin_signed_in" : "user_signed_in",
+              signal_type: isAdmin ? "admin_signed_in" : isNew ? "creator_access_requested" : "user_signed_in",
               surface: "portal",
               severity: "info",
               category: "usage",
-              summary: isAdmin ? "Verified Admin signed into portal" : "Non-admin user signed in",
+              summary: isAdmin
+                ? "Verified Admin signed into portal"
+                : isNew
+                ? "New creator signed in and queued for Admin approval"
+                : `Creator signed in (status: ${user.approval_status})`,
             },
             sessionHash
           )
@@ -266,10 +319,13 @@ export default {
             ok: true,
             token,
             user: {
-              email: googleUser.email,
-              name: googleUser.name,
-              avatar: googleUser.picture ?? null,
-              role,
+              id: user.id,
+              email: user.email,
+              name: user.display_name,
+              avatar: user.avatar_url,
+              role: user.role,
+              approvalStatus: user.approval_status,
+              isApproved,
               isAdmin,
             },
           },
@@ -282,18 +338,22 @@ export default {
       if (path === "/api/auth/me" && request.method === "GET") {
         const auth = await resolveAuth(request, env);
         if (!auth) {
-          return jsonResponse({ ok: false, authenticated: false, isAdmin: false }, 401, request, env);
+          return jsonResponse({ ok: false, authenticated: false, isAdmin: false, isApproved: false }, 401, request, env);
         }
         return jsonResponse(
           {
             ok: true,
             authenticated: true,
             isAdmin: auth.isAdmin,
+            isApproved: auth.isApproved,
             user: {
+              id: auth.userId,
               email: auth.email,
               name: auth.name,
               avatar: auth.avatar ?? null,
               role: auth.role,
+              approvalStatus: auth.approvalStatus,
+              isApproved: auth.isApproved,
               isAdmin: auth.isAdmin,
             },
           },
@@ -303,7 +363,54 @@ export default {
         );
       }
 
-      // 3. Public History Feed (Fail-Closed: ONLY projects approved by repo & explicitly enabled in Admin)
+      // 3. Authenticated Creator's Own Projects Feed (`GET /api/my/projects`)
+      if (path === "/api/my/projects" && request.method === "GET") {
+        const auth = await resolveAuth(request, env);
+        if (!auth) {
+          return jsonResponse({ ok: false, error: "Sign-in required" }, 401, request, env);
+        }
+        if (!auth.isApproved) {
+          return jsonResponse(
+            {
+              ok: false,
+              approval_status: auth.approvalStatus,
+              error: "Your account is awaiting Admin approval before accessing private workspaces.",
+            },
+            403,
+            request,
+            env
+          );
+        }
+
+        const rows = await env.DB.prepare(
+          `SELECT id, pairing_code, share_id, title, deadline, status, progress, source, summary,
+                  visibility, is_public, repo_public_allowed, admin_public_enabled,
+                  ai_engine, ai_model, publish_request_status, publish_requested_at, created_at, updated_at
+           FROM projects
+           WHERE owner_user_id = ? OR LOWER(owner_email) = LOWER(?)
+           ORDER BY updated_at DESC
+           LIMIT 100`
+        )
+          .bind(auth.userId, auth.email)
+          .all();
+
+        return jsonResponse(
+          {
+            ok: true,
+            projects: (rows.results ?? []).map((p: Record<string, unknown>) => ({
+              ...p,
+              is_public: p.is_public === 1,
+              repo_public_allowed: p.repo_public_allowed === 1,
+              admin_public_enabled: p.admin_public_enabled === 1,
+            })),
+          },
+          200,
+          request,
+          env
+        );
+      }
+
+      // 4. Public History Feed (Fail-Closed: ONLY projects approved by repo & explicitly enabled in Admin)
       if (path === "/api/projects" && request.method === "GET") {
         const settings = await getGlobalVisibilitySettings(env.DB);
         if (!settings.public_history_enabled) {
@@ -312,6 +419,7 @@ export default {
               ok: true,
               default_visibility: "private",
               public_enabled: false,
+              public_demos_enabled: settings.public_demos_enabled,
               projects: [],
             },
             200,
@@ -324,7 +432,7 @@ export default {
         const limit = Number.isFinite(limitParam) ? Math.max(1, Math.min(50, Math.round(limitParam))) : 25;
         const rows = await env.DB.prepare(
           `SELECT id, pairing_code, share_id, title, deadline, status, progress, source, summary,
-                  visibility, is_public, created_at, updated_at
+                  visibility, is_public, ai_engine, created_at, updated_at
            FROM projects
            WHERE is_public = 1
              AND visibility = 'public'
@@ -341,6 +449,7 @@ export default {
             ok: true,
             default_visibility: "private",
             public_enabled: true,
+            public_demos_enabled: settings.public_demos_enabled,
             projects: rows.results ?? [],
           },
           200,
@@ -349,7 +458,7 @@ export default {
         );
       }
 
-      // 4. Create New Project (ALWAYS PRIVATE BY DEFAULT — cannot be set public on creation)
+      // 5. Create New Private Project (Requires signed-in & Admin-approved creator or Admin)
       if (path === "/api/projects" && request.method === "POST") {
         const rl = await checkRateLimit(env.DB, ctx, sessionHash, RATE_LIMIT_POLICIES.createProject);
         if (!rl.allowed) {
@@ -369,11 +478,43 @@ export default {
           );
         }
 
+        const auth = await resolveAuth(request, env);
+        if (!auth) {
+          return jsonResponse(
+            {
+              ok: false,
+              auth_required: true,
+              error: "Sign in with Google to create a private project, or use the local Try Sample Preview on the portal.",
+            },
+            401,
+            request,
+            env,
+            rl.headers
+          );
+        }
+        if (!auth.isApproved) {
+          return jsonResponse(
+            {
+              ok: false,
+              approval_status: auth.approvalStatus,
+              error:
+                auth.approvalStatus === "rejected"
+                  ? "Your access request was declined by the repository administrator."
+                  : "Your Google account is verified and pending Admin approval. Try the local Sample Preview while waiting.",
+            },
+            403,
+            request,
+            env,
+            rl.headers
+          );
+        }
+
         const parsed = await readBoundedJson<{
           transcript?: string;
           title?: string;
           deadline?: string;
           source?: string;
+          use_ai?: boolean;
         }>(request);
         if (!parsed.ok) {
           return jsonResponse({ ok: false, error: parsed.error }, parsed.status, request, env, rl.headers);
@@ -410,20 +551,21 @@ export default {
         const id = crypto.randomUUID();
         const pairingCode = generatePairingCode();
         const shareId = generateShareId();
-        const built = buildPlanFromTranscript(
-          rawTranscript,
-          pairingCode,
-          parsed.data.title,
-          parsed.data.deadline
-        );
+        const built = await synthesizePlanWithAi(rawTranscript, pairingCode, env, {
+          title: parsed.data.title,
+          deadline: parsed.data.deadline,
+          allowAi: parsed.data.use_ai !== false,
+        });
         const now = new Date().toISOString();
 
         await env.DB.batch([
           env.DB.prepare(
             `INSERT INTO projects (
                id, pairing_code, share_id, title, deadline, status, progress, source, summary, plan_json,
-               is_public, visibility, repo_public_allowed, admin_public_enabled, created_at, updated_at
-             ) VALUES (?, ?, ?, ?, ?, 'planning', 30, ?, ?, ?, 0, 'private', 0, 0, ?, ?)`
+               is_public, visibility, repo_public_allowed, admin_public_enabled,
+               owner_user_id, owner_email, owner_name, ai_engine, ai_model, demo_html,
+               publish_request_status, created_at, updated_at
+             ) VALUES (?, ?, ?, ?, ?, 'demos', 80, ?, ?, ?, 0, 'private', 0, 0, ?, ?, ?, ?, ?, ?, 'none', ?, ?)`
           ).bind(
             id,
             pairingCode,
@@ -433,15 +575,21 @@ export default {
             source,
             built.summary,
             JSON.stringify(built.plan),
+            auth.userId,
+            auth.email,
+            auth.name,
+            built.ai_engine,
+            built.ai_model,
+            built.demo_html,
             now,
             now
           ),
           env.DB.prepare(
             `INSERT INTO status_events (pairing_code, status, progress, message, created_at)
-             VALUES (?, 'planning', 30, ?, ?)`
+             VALUES (?, 'demos', 80, ?, ?)`
           ).bind(
             pairingCode,
-            `Private plan synthesized (${built.plan.workstreams.length} workstreams, ${built.plan.private_tooling_repos.length} private repo specs).`,
+            `Private plan & interactive demo synthesized via ${built.ai_engine} (${built.plan.workstreams.length} workstreams, ${built.plan.decisions.length} decisions).`,
             now
           ),
         ]);
@@ -454,12 +602,13 @@ export default {
               surface: source,
               severity: "info",
               category: "usage",
-              summary: `New private project synthesized via ${source}`,
+              summary: `New private project synthesized via ${built.ai_engine}`,
               metadata: {
                 visibility: "private",
+                ai_engine: built.ai_engine,
                 workstreams: built.plan.workstreams.length,
-                repos: built.plan.private_tooling_repos.length,
-                demos: built.plan.public_demos.length,
+                decisions: built.plan.decisions.length,
+                speakers: built.plan.speakers.length,
               },
             },
             sessionHash
@@ -476,15 +625,21 @@ export default {
               share_id: shareId,
               title: built.title,
               deadline: built.deadline,
-              status: "planning",
-              progress: 30,
+              status: "demos",
+              progress: 80,
               source,
               visibility: "private",
               is_public: false,
               repo_public_allowed: false,
               admin_public_enabled: false,
+              publish_request_status: "none",
+              ai_engine: built.ai_engine,
+              ai_model: built.ai_model,
+              can_manage: true,
+              demo_allowed: true,
               summary: built.summary,
               plan: built.plan,
+              demo_html: built.demo_html,
               pair_url: `${portalBase}/pair.html?code=${pairingCode}`,
               share_url: `${portalBase}/share.html?id=${shareId}`,
               admin_url: `${portalBase}/admin.html?code=${pairingCode}`,
@@ -499,7 +654,68 @@ export default {
         );
       }
 
-      // 5. Fetch Project by Pairing Code (Fail-Closed for Private Projects unless logged-in Admin)
+      // 6. Creator "Request Public Showcase" endpoint (`POST /api/projects/:code/request-public`)
+      const reqPubMatch = path.match(/^\/api\/projects\/([A-Za-z0-9-]+)\/request-public$/);
+      if (reqPubMatch && request.method === "POST") {
+        const auth = await resolveAuth(request, env);
+        if (!auth || !auth.isApproved) {
+          return jsonResponse({ ok: false, error: "Approved creator sign-in required" }, auth ? 403 : 401, request, env);
+        }
+        const code = normalizePairingCode(reqPubMatch[1]);
+        const row = await env.DB.prepare(
+          `SELECT pairing_code, owner_user_id, owner_email, publish_request_status FROM projects WHERE pairing_code = ?`
+        )
+          .bind(code)
+          .first<{
+            pairing_code: string;
+            owner_user_id: string | null;
+            owner_email: string | null;
+            publish_request_status: string | null;
+          }>();
+        if (!row) {
+          return jsonResponse({ ok: false, error: `Project '${code}' not found` }, 404, request, env);
+        }
+        if (!isProjectOwner(auth, row.owner_user_id, row.owner_email)) {
+          return jsonResponse({ ok: false, error: "Only the project creator or Admin can request public showcase." }, 403, request, env);
+        }
+
+        let note = "";
+        let withdraw = false;
+        if (request.body) {
+          const parsed = await readBoundedJson<{ note?: string; withdraw?: boolean }>(request, 8 * 1024);
+          if (parsed.ok) {
+            note = clampText(parsed.data.note, 280);
+            withdraw = parsed.data.withdraw === true;
+          }
+        }
+        const now = new Date().toISOString();
+        const nextStatus = withdraw ? "none" : "requested";
+
+        await env.DB.prepare(
+          `UPDATE projects
+           SET publish_request_status = ?, publish_request_note = ?, publish_requested_at = ?, updated_at = ?
+           WHERE pairing_code = ?`
+        )
+          .bind(nextStatus, withdraw ? null : note || null, withdraw ? null : now, now, code)
+          .run();
+
+        await recordVisibilityAudit(
+          env.DB,
+          auth.email,
+          withdraw ? "publish_request_withdrawn" : "publish_request_submitted",
+          code,
+          { note }
+        );
+
+        return jsonResponse(
+          { ok: true, pairing_code: code, publish_request_status: nextStatus },
+          200,
+          request,
+          env
+        );
+      }
+
+      // 7. Fetch Project by Pairing Code (Owner, Admin, or Public if repo+Admin enabled)
       const projectMatch = path.match(/^\/api\/projects\/([A-Za-z0-9-]+)$/);
       if (projectMatch && request.method === "GET") {
         const rawCode = projectMatch[1];
@@ -509,28 +725,13 @@ export default {
         const [row, settings, auth] = await Promise.all([
           env.DB.prepare(
             `SELECT id, pairing_code, share_id, title, deadline, status, progress, source, summary, plan_json,
-                    visibility, is_public, repo_public_allowed, admin_public_enabled, created_at, updated_at
+                    visibility, is_public, repo_public_allowed, admin_public_enabled,
+                    owner_user_id, owner_email, owner_name, ai_engine, ai_model, demo_html,
+                    publish_request_status, publish_request_note, publish_requested_at, created_at, updated_at
              FROM projects WHERE pairing_code = ?`
           )
             .bind(code)
-            .first<{
-              id: string;
-              pairing_code: string;
-              share_id: string;
-              title: string;
-              deadline: string;
-              status: string;
-              progress: number;
-              source: string;
-              summary: string;
-              plan_json: string;
-              visibility: string;
-              is_public: number;
-              repo_public_allowed: number;
-              admin_public_enabled: number;
-              created_at: string;
-              updated_at: string;
-            }>(),
+            .first<ProjectRow>(),
           getGlobalVisibilitySettings(env.DB),
           resolveAuth(request, env),
         ]);
@@ -552,26 +753,19 @@ export default {
               sessionHash
             )
           );
-          return jsonResponse(
-            {
-              ok: false,
-              error: `Pairing code '${code}' was not found.`,
-            },
-            404,
-            request,
-            env
-          );
+          return jsonResponse({ ok: false, error: `Pairing code '${code}' was not found.` }, 404, request, env);
         }
 
+        const ownerOrAdmin = isProjectOwner(auth, row.owner_user_id, row.owner_email);
         const isPubliclyVisible = isProjectEffectivelyPublic(row, settings, "pair");
-        if (!auth?.isAdmin && !isPubliclyVisible) {
+        if (!ownerOrAdmin && !isPubliclyVisible) {
           return jsonResponse(
             {
               ok: false,
               private: true,
               pairing_code: row.pairing_code,
               error:
-                "This project is private by default. Sign in as Admin to inspect it or explicitly enable public visibility.",
+                "This project is private. Sign in as its approved creator or Admin to view it.",
             },
             403,
             request,
@@ -589,7 +783,10 @@ export default {
           .bind(code)
           .all();
 
+        const plan = safeParseJson<StructuredPlan>(row.plan_json, {} as StructuredPlan);
+        const demoAllowed = ownerOrAdmin || isProjectEffectivelyPublic(row, settings, "demos");
         const portalBase = env.FRONTEND_PORTAL_URL.replace(/\/$/, "");
+
         return jsonResponse(
           {
             ok: true,
@@ -606,8 +803,14 @@ export default {
               is_public: row.is_public === 1,
               repo_public_allowed: row.repo_public_allowed === 1,
               admin_public_enabled: row.admin_public_enabled === 1,
+              publish_request_status: row.publish_request_status ?? "none",
+              ai_engine: row.ai_engine ?? "deterministic",
+              ai_model: row.ai_model ?? null,
+              can_manage: ownerOrAdmin,
+              demo_allowed: demoAllowed,
               summary: row.summary,
-              plan: safeParseJson(row.plan_json, {}),
+              plan,
+              demo_html: demoAllowed ? ensureDemoHtml(row, plan) : null,
               share_url: `${portalBase}/share.html?id=${row.share_id}`,
               admin_url: `${portalBase}/admin.html?code=${row.pairing_code}`,
               created_at: row.created_at,
@@ -621,10 +824,19 @@ export default {
         );
       }
 
-      // 6. Update Live Project Status (Requires Admin for private projects)
+      // 8. Update Live Project Status (Strictly Owner or Admin)
       const statusMatch = path.match(/^\/api\/projects\/([A-Za-z0-9-]+)\/status$/);
       if (statusMatch && (request.method === "PATCH" || request.method === "POST")) {
         const code = normalizePairingCode(statusMatch[1]);
+        const auth = await resolveAuth(request, env);
+        if (!auth || !auth.isApproved) {
+          return jsonResponse(
+            { ok: false, private: true, error: "Approved creator or Admin sign-in is required to update project status." },
+            auth ? 403 : 401,
+            request,
+            env
+          );
+        }
         const parsed = await readBoundedJson<{
           status?: string;
           progress?: number;
@@ -635,33 +847,25 @@ export default {
           return jsonResponse({ ok: false, error: parsed.error }, parsed.status, request, env);
         }
 
-        const [existing, settings, auth] = await Promise.all([
-          env.DB.prepare(
-            `SELECT pairing_code, share_id, status, progress, visibility, is_public,
-                    repo_public_allowed, admin_public_enabled
-             FROM projects WHERE pairing_code = ?`
-          )
-            .bind(code)
-            .first<{
-              pairing_code: string;
-              share_id: string;
-              status: string;
-              progress: number;
-              visibility: string;
-              is_public: number;
-              repo_public_allowed: number;
-              admin_public_enabled: number;
-            }>(),
-          getGlobalVisibilitySettings(env.DB),
-          resolveAuth(request, env),
-        ]);
+        const existing = await env.DB.prepare(
+          `SELECT pairing_code, status, progress, owner_user_id, owner_email
+           FROM projects WHERE pairing_code = ?`
+        )
+          .bind(code)
+          .first<{
+            pairing_code: string;
+            status: string;
+            progress: number;
+            owner_user_id: string | null;
+            owner_email: string | null;
+          }>();
 
         if (!existing) {
           return jsonResponse({ ok: false, error: `Unknown pairing code: ${code}` }, 404, request, env);
         }
-        if (!auth?.isAdmin && !isProjectEffectivelyPublic(existing, settings, "pair")) {
+        if (!isProjectOwner(auth, existing.owner_user_id, existing.owner_email)) {
           return jsonResponse(
-            { ok: false, private: true, error: "Admin sign-in is required to update a private project." },
+            { ok: false, private: true, error: "Forbidden: only the project creator or Admin can update this project." },
             403,
             request,
             env
@@ -716,34 +920,20 @@ export default {
         );
       }
 
-      // 7. Public-Safe Share View Lookup (Fail-Closed unless Public Share is enabled in Admin + repo-approved)
+      // 9. Public-Safe Share View Lookup (enforces `public_share_enabled` AND `public_demos_enabled` independently)
       const shareMatch = path.match(/^\/api\/share\/([A-Za-z0-9-]+)$/);
       if (shareMatch && request.method === "GET") {
         const shareId = shareMatch[1];
         const [row, settings, auth] = await Promise.all([
           env.DB.prepare(
-            `SELECT pairing_code, share_id, title, deadline, status, progress, summary, plan_json,
-                    visibility, is_public, repo_public_allowed, admin_public_enabled, created_at, updated_at
-             FROM projects
-             WHERE share_id = ?`
+            `SELECT id, pairing_code, share_id, title, deadline, status, progress, source, summary, plan_json,
+                    visibility, is_public, repo_public_allowed, admin_public_enabled,
+                    owner_user_id, owner_email, owner_name, ai_engine, ai_model, demo_html,
+                    publish_request_status, publish_request_note, publish_requested_at, created_at, updated_at
+             FROM projects WHERE share_id = ?`
           )
             .bind(shareId)
-            .first<{
-              pairing_code: string;
-              share_id: string;
-              title: string;
-              deadline: string;
-              status: string;
-              progress: number;
-              summary: string;
-              plan_json: string;
-              visibility: string;
-              is_public: number;
-              repo_public_allowed: number;
-              admin_public_enabled: number;
-              created_at: string;
-              updated_at: string;
-            }>(),
+            .first<ProjectRow>(),
           getGlobalVisibilitySettings(env.DB),
           resolveAuth(request, env),
         ]);
@@ -752,20 +942,24 @@ export default {
           return jsonResponse({ ok: false, error: "Shared project not found" }, 404, request, env);
         }
 
+        const ownerOrAdmin = isProjectOwner(auth, row.owner_user_id, row.owner_email);
         const publiclyVisible = isProjectEffectivelyPublic(row, settings, "share");
-        if (!auth?.isAdmin && !publiclyVisible) {
+        if (!ownerOrAdmin && !publiclyVisible) {
           return jsonResponse(
             {
               ok: false,
               private: true,
               error:
-                "This project is private or Public Share Links are turned off in Admin. Sign in as Admin to manage visibility.",
+                "This project is private or Public Share Links are turned off in Admin. Sign in as its creator or Admin to preview.",
             },
             403,
             request,
             env
           );
         }
+
+        const plan = safeParseJson<StructuredPlan>(row.plan_json, {} as StructuredPlan);
+        const demoAllowed = ownerOrAdmin || isProjectEffectivelyPublic(row, settings, "demos");
 
         ctx.waitUntil(
           recordUsageSignal(
@@ -776,7 +970,7 @@ export default {
               severity: "info",
               category: "usage",
               summary: "Share view rendered",
-              metadata: { status: row.status, admin_preview: Boolean(auth?.isAdmin && !publiclyVisible) },
+              metadata: { status: row.status, private_preview: Boolean(ownerOrAdmin && !publiclyVisible) },
             },
             sessionHash
           )
@@ -794,12 +988,19 @@ export default {
               progress: row.progress,
               visibility: row.visibility,
               is_public: row.is_public === 1,
+              ai_engine: row.ai_engine ?? "deterministic",
+              ai_model: row.ai_model ?? null,
+              publish_request_status: ownerOrAdmin ? row.publish_request_status ?? "none" : undefined,
+              can_manage: ownerOrAdmin,
+              demo_allowed: demoAllowed,
               summary: row.summary,
-              plan: safeParseJson(row.plan_json, {}),
+              plan,
+              demo_html: demoAllowed ? ensureDemoHtml(row, plan) : null,
               created_at: row.created_at,
               updated_at: row.updated_at,
               public_safe: true,
               admin_preview: Boolean(auth?.isAdmin && !publiclyVisible),
+              owner_preview: Boolean(ownerOrAdmin && !auth?.isAdmin && !publiclyVisible),
             },
           },
           200,
@@ -808,7 +1009,7 @@ export default {
         );
       }
 
-      // 8. Admin Visibility & Project Control Plane (Strictly Authenticated Sole Admin)
+      // 10. Admin Control Plane (Strictly Authenticated Sole Admin)
       if (path.startsWith("/api/admin/")) {
         const auth = await resolveAuth(request, env);
         if (!auth) {
@@ -824,21 +1025,30 @@ export default {
         }
 
         if (path === "/api/admin/overview" && request.method === "GET") {
-          const [settings, stats, audit] = await Promise.all([
+          const [settings, stats, userStats, audit] = await Promise.all([
             getGlobalVisibilitySettings(env.DB),
             env.DB.prepare(
               `SELECT
                  COUNT(*) AS total_projects,
                  SUM(CASE WHEN visibility = 'public' AND is_public = 1 AND admin_public_enabled = 1 THEN 1 ELSE 0 END) AS public_projects,
                  SUM(CASE WHEN visibility != 'public' OR is_public = 0 OR admin_public_enabled = 0 THEN 1 ELSE 0 END) AS private_projects,
-                 SUM(CASE WHEN repo_public_allowed = 1 THEN 1 ELSE 0 END) AS repo_approved_projects
+                 SUM(CASE WHEN repo_public_allowed = 1 THEN 1 ELSE 0 END) AS repo_approved_projects,
+                 SUM(CASE WHEN publish_request_status = 'requested' THEN 1 ELSE 0 END) AS pending_publish_requests
                FROM projects`
+            ).first(),
+            env.DB.prepare(
+              `SELECT
+                 COUNT(*) AS total_users,
+                 SUM(CASE WHEN approval_status = 'pending' THEN 1 ELSE 0 END) AS pending_users,
+                 SUM(CASE WHEN approval_status = 'approved' THEN 1 ELSE 0 END) AS approved_users,
+                 SUM(CASE WHEN approval_status = 'rejected' THEN 1 ELSE 0 END) AS rejected_users
+               FROM users`
             ).first(),
             env.DB.prepare(
               `SELECT id, actor, action, target, details_json, created_at
                FROM visibility_audit_log
                ORDER BY created_at DESC
-               LIMIT 25`
+               LIMIT 30`
             ).all(),
           ]);
 
@@ -852,6 +1062,13 @@ export default {
                 public_projects: 0,
                 private_projects: 0,
                 repo_approved_projects: 0,
+                pending_publish_requests: 0,
+              },
+              user_stats: userStats ?? {
+                total_users: 0,
+                pending_users: 0,
+                approved_users: 0,
+                rejected_users: 0,
               },
               audit_log: (audit.results ?? []).map((r: Record<string, unknown>) => ({
                 id: r.id,
@@ -868,35 +1085,143 @@ export default {
           );
         }
 
+        if (path === "/api/admin/users" && request.method === "GET") {
+          const rows = await env.DB.prepare(
+            `SELECT u.id, u.email, u.display_name, u.avatar_url, u.role, u.approval_status,
+                    u.reviewed_by, u.reviewed_at, u.created_at, u.last_login_at,
+                    (SELECT COUNT(*) FROM projects p WHERE p.owner_user_id = u.id) AS project_count
+             FROM users u
+             ORDER BY
+               CASE u.approval_status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,
+               u.created_at DESC
+             LIMIT 200`
+          ).all();
+          return jsonResponse({ ok: true, users: rows.results ?? [] }, 200, request, env);
+        }
+
+        const adminUserMatch = path.match(/^\/api\/admin\/users\/([A-Za-z0-9-]+)$/);
+        if (adminUserMatch && request.method === "PATCH") {
+          const userId = adminUserMatch[1];
+          const parsed = await readBoundedJson<{ approval_status?: string }>(request, 4 * 1024);
+          const nextStatus = parsed.ok ? (parsed.data.approval_status as ApprovalStatus | undefined) : undefined;
+          if (!nextStatus || !VALID_APPROVAL_STATUSES.has(nextStatus)) {
+            return jsonResponse(
+              { ok: false, error: "approval_status must be 'pending', 'approved', or 'rejected'" },
+              400,
+              request,
+              env
+            );
+          }
+          const targetUser = await env.DB.prepare(`SELECT id, email, role FROM users WHERE id = ?`)
+            .bind(userId)
+            .first<{ id: string; email: string; role: string }>();
+          if (!targetUser) {
+            return jsonResponse({ ok: false, error: "User not found" }, 404, request, env);
+          }
+          if (targetUser.role === "admin" && nextStatus !== "approved") {
+            return jsonResponse({ ok: false, error: "Cannot revoke the sole repository admin." }, 400, request, env);
+          }
+          const now = new Date().toISOString();
+          await env.DB.prepare(
+            `UPDATE users SET approval_status = ?, reviewed_by = ?, reviewed_at = ?, updated_at = ? WHERE id = ?`
+          )
+            .bind(nextStatus, auth.email, now, now, userId)
+            .run();
+
+          await recordVisibilityAudit(env.DB, auth.email, `user_${nextStatus}`, targetUser.id, {
+            approval_status: nextStatus,
+          });
+          return jsonResponse({ ok: true, id: userId, approval_status: nextStatus }, 200, request, env);
+        }
+
+        if (path === "/api/admin/publish-requests" && request.method === "GET") {
+          const rows = await env.DB.prepare(
+            `SELECT pairing_code, share_id, title, owner_name, owner_email, summary,
+                    repo_public_allowed, admin_public_enabled, is_public,
+                    publish_request_status, publish_request_note, publish_requested_at
+             FROM projects
+             WHERE publish_request_status IN ('requested', 'declined', 'approved')
+             ORDER BY
+               CASE publish_request_status WHEN 'requested' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,
+               publish_requested_at DESC
+             LIMIT 100`
+          ).all();
+          return jsonResponse(
+            {
+              ok: true,
+              requests: (rows.results ?? []).map((r: Record<string, unknown>) => ({
+                ...r,
+                repo_public_allowed: r.repo_public_allowed === 1,
+                admin_public_enabled: r.admin_public_enabled === 1,
+                is_public: r.is_public === 1,
+              })),
+            },
+            200,
+            request,
+            env
+          );
+        }
+
+        const pubDecMatch = path.match(/^\/api\/admin\/publish-requests\/([A-Za-z0-9-]+)\/decision$/);
+        if (pubDecMatch && request.method === "POST") {
+          const code = normalizePairingCode(pubDecMatch[1]);
+          const parsed = await readBoundedJson<{ decision?: string }>(request, 4 * 1024);
+          const decision = parsed.ok ? parsed.data.decision : undefined;
+          if (decision !== "approve" && decision !== "decline") {
+            return jsonResponse({ ok: false, error: "decision must be 'approve' or 'decline'" }, 400, request, env);
+          }
+
+          const now = new Date().toISOString();
+          if (decision === "decline") {
+            await env.DB.prepare(
+              `UPDATE projects
+               SET publish_request_status = 'declined', publish_reviewed_by = ?, publish_reviewed_at = ?, updated_at = ?
+               WHERE pairing_code = ?`
+            )
+              .bind(auth.email, now, now, code)
+              .run();
+            await recordVisibilityAudit(env.DB, auth.email, "publish_request_declined", code, {});
+            return jsonResponse({ ok: true, pairing_code: code, publish_request_status: "declined" }, 200, request, env);
+          }
+
+          // Approve: attempts to activate visibility (still strictly honoring require_repo_approval!)
+          const visResult = await setProjectVisibilityByAdmin(env.DB, auth.email, code, true);
+          if (!visResult.ok) {
+            return jsonResponse({ ok: false, error: visResult.error }, visResult.status, request, env);
+          }
+          await env.DB.prepare(
+            `UPDATE projects
+             SET publish_request_status = 'approved', publish_reviewed_by = ?, publish_reviewed_at = ?, updated_at = ?
+             WHERE pairing_code = ?`
+          )
+            .bind(auth.email, now, now, code)
+            .run();
+          return jsonResponse(
+            { ok: true, pairing_code: code, publish_request_status: "approved", project: visResult.project },
+            200,
+            request,
+            env
+          );
+        }
+
         if (path === "/api/admin/projects" && request.method === "GET") {
           const [settings, rows] = await Promise.all([
             getGlobalVisibilitySettings(env.DB),
             env.DB.prepare(
               `SELECT id, pairing_code, share_id, title, deadline, status, progress, source, summary,
                       visibility, is_public, repo_public_allowed, admin_public_enabled,
+                      owner_user_id, owner_email, owner_name, ai_engine, ai_model,
+                      publish_request_status, publish_request_note, publish_requested_at,
                       visibility_updated_by, visibility_updated_at, created_at, updated_at
                FROM projects
                ORDER BY updated_at DESC
                LIMIT 100`
-            ).all<{
-              id: string;
-              pairing_code: string;
-              share_id: string;
-              title: string;
-              deadline: string;
-              status: string;
-              progress: number;
-              source: string;
-              summary: string;
-              visibility: string;
-              is_public: number;
-              repo_public_allowed: number;
-              admin_public_enabled: number;
-              visibility_updated_by: string | null;
-              visibility_updated_at: string | null;
-              created_at: string;
-              updated_at: string;
-            }>(),
+            ).all<
+              Omit<ProjectRow, "plan_json" | "demo_html"> & {
+                visibility_updated_by: string | null;
+                visibility_updated_at: string | null;
+              }
+            >(),
           ]);
 
           const projects = (rows.results ?? []).map((p) => ({
@@ -1002,7 +1327,7 @@ export default {
         return jsonResponse({ ok: false, error: `Unknown admin route: ${path}` }, 404, request, env);
       }
 
-      // 9. Every-User CI Signal Ingestion Endpoint
+      // 11. Every-User CI Signal Ingestion Endpoint (rate-limited via daily HMAC of CF-Connecting-IP)
       if (path === "/api/signals" && request.method === "POST") {
         const rl = await checkRateLimit(env.DB, ctx, sessionHash, RATE_LIMIT_POLICIES.ingestSignal);
         if (!rl.allowed) {
@@ -1072,13 +1397,13 @@ export default {
         );
       }
 
-      // 10. Public-Safe CI Intelligence Digest
+      // 12. Public-Safe CI Intelligence Digest
       if (path === "/api/ci/digest" && request.method === "GET") {
         const digest = await getCiDigest(env.DB, env.GITHUB_REPO);
         return jsonResponse({ ok: true, ...digest }, 200, request, env);
       }
 
-      // 11. Operator-Authenticated CI Proposal Status Update
+      // 13. Operator-Authenticated CI Proposal Status Update (closes dogfood PR loop)
       const proposalMatch = path.match(/^\/api\/ci\/proposals\/([a-f0-9]{16})\/status$/);
       if (proposalMatch && request.method === "POST") {
         const expectedToken = getOptionalSecret(env, "OPERATOR_ADMIN_TOKEN");
@@ -1119,7 +1444,7 @@ export default {
         );
       }
 
-      // 12. Streamable HTTP JSON-RPC 2.0 MCP Endpoint
+      // 14. Streamable HTTP JSON-RPC 2.0 MCP Endpoint (write tools require Bearer auth)
       if (path === "/mcp" && request.method === "POST") {
         const rl = await checkRateLimit(env.DB, ctx, sessionHash, RATE_LIMIT_POLICIES.mcpRpc);
         if (!rl.allowed) {
@@ -1148,7 +1473,8 @@ export default {
             rl.headers
           );
         }
-        const mcpRes = await handleMcpRequest(parsed.data, env, ctx, sessionHash);
+        const auth = await resolveAuth(request, env);
+        const mcpRes = await handleMcpRequest(parsed.data, env, ctx, sessionHash, auth);
         return jsonResponse(mcpRes.body, mcpRes.status, request, env, rl.headers);
       }
 

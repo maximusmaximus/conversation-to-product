@@ -1,8 +1,9 @@
 /**
- * sanitize.ts — Zero-leak edge redaction, cryptographic IDs, and bounded payload guards.
+ * sanitize.ts — Zero-leak edge redaction, cryptographic IDs, daily HMAC IP hashing,
+ * HTML escaping, and bounded JSON payload guards.
  *
- * Ensures raw transcripts, secrets, personal emails, private IPs, and local paths
- * are never stored in public tables or CI telemetry signals.
+ * Ensures raw transcripts, secrets, personal emails, raw IP addresses, and local
+ * filesystem paths are never stored in public tables or CI telemetry signals.
  */
 
 const PAIRING_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -31,6 +32,15 @@ export function redactSensitive(input: string): string {
     out = out.replace(pattern, replacement);
   }
   return out;
+}
+
+export function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 export function clampText(input: unknown, maxLen: number, fallback = ""): string {
@@ -80,7 +90,6 @@ export function generateShareId(): string {
 
 export function normalizePairingCode(raw: string): string {
   const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
-  // Gracefully support legacy C2P- prefix by normalizing to canonical CTP-
   if (cleaned.startsWith("C2P-")) {
     return `CTP-${cleaned.slice(4)}`;
   }
@@ -95,13 +104,40 @@ export async function sha256Hex(value: string, truncate = 16): Promise<string> {
   return hex.slice(0, truncate);
 }
 
-export async function computeSessionHash(request: Request): Promise<string> {
+export async function hmacSha256Hex(secret: string, value: string, truncate = 16): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(value));
+  const hex = Array.from(new Uint8Array(sig))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  return hex.slice(0, truncate);
+}
+
+/**
+ * Compute an un-spoofable, privacy-preserving daily-rotated HMAC of the client IP.
+ * Raw IP addresses are never stored or emitted in logs.
+ */
+export async function computeSessionHash(request: Request, hmacSecret?: string): Promise<string> {
   const day = new Date().toISOString().slice(0, 10);
-  const ua = request.headers.get("User-Agent") ?? "unknown";
-  const country = request.headers.get("CF-IPCountry") ?? "XX";
-  const lang = request.headers.get("Accept-Language")?.slice(0, 16) ?? "en";
-  // Daily rotating anonymous cohort hash — never hashes or stores raw IP addresses
-  return sha256Hex(`${day}|${ua.slice(0, 80)}|${country}|${lang}`, 16);
+  const cfIp = request.headers.get("CF-Connecting-IP")?.trim();
+  const fwdIp = request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim();
+  const clientIp = cfIp || fwdIp;
+
+  const subject = clientIp
+    ? `${day}|ip:${clientIp}`
+    : `${day}|ua:${(request.headers.get("User-Agent") ?? "unknown").slice(0, 80)}|${request.headers.get("CF-IPCountry") ?? "XX"}`;
+
+  if (hmacSecret && hmacSecret.length > 0) {
+    return hmacSha256Hex(hmacSecret, subject, 16);
+  }
+  return sha256Hex(subject, 16);
 }
 
 export async function timingSafeTokenMatch(provided: string, expected: string): Promise<boolean> {
