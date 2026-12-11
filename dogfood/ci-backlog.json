@@ -1,43 +1,10 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
+  "triage_mode": "actionable-only",
   "pr_policy": "pr-only-review-required",
   "zero_leak_verified": true,
-  "metrics": {
-    "total_projects": 1,
-    "total_signals": 6,
-    "actionable_signals": 0,
-    "unique_sessions_total": 4
-  },
-  "surfaces": [
-    {
-      "surface": "dogfood",
-      "count": 2
-    },
-    {
-      "surface": "mcp",
-      "count": 2
-    },
-    {
-      "surface": "share",
-      "count": 2
-    }
-  ],
-  "signal_breakdown": [
-    {
-      "signal_type": "dogfood_e2e",
-      "severity": "info",
-      "count": 2
-    },
-    {
-      "signal_type": "mcp_tool_call",
-      "severity": "info",
-      "count": 2
-    },
-    {
-      "signal_type": "share_viewed",
-      "severity": "info",
-      "count": 2
-    }
-  ],
+  "actionable_proposal_count": 0,
+  "queued_proposal_count": 0,
+  "e2e_failures": [],
   "proposals": []
 }

@@ -41,6 +41,7 @@ REQUIRED_FILES = [
     "docs/share.html",
     "docs/ci-pulse.html",
     "docs/admin.html",
+    "docs/PRODUCT_DECISIONS.md",
     "docs/config.json",
     "docs/assets/styles.css",
     "docs/assets/c2p-client.js",

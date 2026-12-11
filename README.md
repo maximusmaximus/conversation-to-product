@@ -1,82 +1,114 @@
-# Conversation-to-Product
+# Conversation to Product
 
 [![CI](https://github.com/maximusmaximus/conversation-to-product/actions/workflows/ci.yml/badge.svg)](https://github.com/maximusmaximus/conversation-to-product/actions/workflows/ci.yml)
 [![Deploy GitHub Pages](https://github.com/maximusmaximus/conversation-to-product/actions/workflows/pages.yml/badge.svg)](https://github.com/maximusmaximus/conversation-to-product/actions/workflows/pages.yml)
-[![Dogfood Runner](https://github.com/maximusmaximus/conversation-to-product/actions/workflows/dogfood.yml/badge.svg)](https://github.com/maximusmaximus/conversation-to-product/actions/workflows/dogfood.yml)
+[![Dogfood Runner (PR-Only CI Strategy)](https://github.com/maximusmaximus/conversation-to-product/actions/workflows/dogfood.yml/badge.svg)](https://github.com/maximusmaximus/conversation-to-product/actions/workflows/dogfood.yml)
+[![Sync Repo Visibility Policy](https://github.com/maximusmaximus/conversation-to-product/actions/workflows/sync-visibility.yml/badge.svg)](https://github.com/maximusmaximus/conversation-to-product/actions/workflows/sync-visibility.yml)
 
-**Fully agentic pipeline** that turns conversations into structured plans, private tooling blueprints, and live public demos — backed by **Cloudflare Workers + D1**, live **HTTP MCP**, **Hermes agent**, **Grokbot**, and a **User-Powered PR-Only CI Strategy**.
+Turn planning transcripts (`.txt`, `.md`, `.vtt`, `.srt`) into **zero-leak structured plans, runnable scaffold bundles, and sandboxed live HTML demos** — private by default, gated by invite-only Google approval, powered by **Cloudflare Workers + D1 + Workers AI**, and evolved strictly through **actionable Pull Requests**.
 
-## Live Services & Portal
+`conversation-to-product` is the unified flagship successor combining the structured planning pipeline of `conversation-to-plan` with the end-to-end shipping runtime of `conversation-to-ship`.
 
-- **[Live Portal (GitHub Pages)](https://maximusmaximus.github.io/conversation-to-product/)** — interactive Conversation-to-Product launcher + live CI stats
-- **[Pair View](https://maximusmaximus.github.io/conversation-to-product/pair.html?code=CTP-1BIT01)** — paste your `CTP-XXXXXX` pairing code to watch real-time progress
-- **[History](https://maximusmaximus.github.io/conversation-to-product/history.html)** — live searchable archive from Cloudflare D1
-- **[Public Share View](https://maximusmaximus.github.io/conversation-to-product/share.html?id=1bit-audio-gtm)** — zero-leak public summary & demo showcase (visible only when enabled in Admin)
-- **[CI Pulse & Workflow PRs](https://maximusmaximus.github.io/conversation-to-product/ci-pulse.html)** — live anonymized user signals, queued CI proposals, and workflow PRs
-- **[Admin Visibility Control Plane](https://maximusmaximus.github.io/conversation-to-product/admin.html)** — revealed via the top-right **Admin** link when logged in as the repository owner; manages all global and per-project public visibility switches
-- **Cloudflare Worker API**: `https://conversation-to-product-api.maxinfeld-artshow.workers.dev`
-- **Live MCP JSON-RPC Endpoint**: `https://conversation-to-product-api.maxinfeld-artshow.workers.dev/mcp`
+## Live Surfaces
 
-## Private-by-Default & Repo + Admin Visibility Governance
+| Surface | URL | Access |
+| --- | --- | --- |
+| **Studio (Portal)** | https://maximusmaximus.github.io/conversation-to-product/ | Client-side sample preview open; live AI workspace requires approved Google account |
+| **Pair View** | https://maximusmaximus.github.io/conversation-to-product/pair.html | Owner & Admin private access; public only when dual-gated ON |
+| **Projects** | https://maximusmaximus.github.io/conversation-to-product/history.html | Private per-creator projects when signed in; public showcase only when dual-gated ON |
+| **Share View** | https://maximusmaximus.github.io/conversation-to-product/share.html | Owner & Admin private access; public + demo iframe gated independently |
+| **CI Pulse** | https://maximusmaximus.github.io/conversation-to-product/ci-pulse.html | Public anonymized telemetry digest & proposal status |
+| **Admin Control Plane** | https://maximusmaximus.github.io/conversation-to-product/admin.html | Verified Admin only (top-right `Admin` link stays hidden for all other visitors) |
+| **Cloudflare Worker API** | https://conversation-to-product-api.maxinfeld-artshow.workers.dev | Health: `/api/health` · Public config: `/api/public/config` |
+| **MCP Endpoint (JSON-RPC 2.0)** | https://conversation-to-product-api.maxinfeld-artshow.workers.dev/mcp | Read-only discovery open; all write tools require `Authorization: Bearer ...` |
 
-1. **Private by Default**: Every project created via Portal, Telegram, CLI, Hermes, or MCP is strictly **private** (`is_public = 0`, `visibility = "private"`), and all public surfaces (`history`, `pair`, `share`, `demos`) default to **OFF**.
-2. **Repo-Only Public Authorization**: Only this repository (`config/public-visibility.json` updated via PR using `scripts/visibility_cli.py`) authorizes which projects may be set public.
-3. **Explicit Admin View Activation**: Even after repo authorization, projects are only publicly visible when explicitly turned **ON** in the Admin view (accessible via the top-right **Admin** link once logged in).
+## Architecture
 
-```bash
-python scripts/visibility_cli.py status
-python scripts/visibility_cli.py allow --code CTP-1BIT01
-python scripts/visibility_cli.py set-surfaces --history on --share on
-python scripts/visibility_cli.py lockdown
+```mermaid
+flowchart LR
+    U["Creator or Agent (Browser / CLI / MCP)"] -->|"Paste or drop .txt .md .vtt .srt"| P["Dark-Studio Portal (GitHub Pages)"]
+    U -.->|"Try Sample Preview (0 API writes)"| P
+    P -->|"Google Sign-In + Bearer JWT"| W["Cloudflare Worker v2.0 (API + MCP)"]
+    W -->|"Daily HMAC-SHA256 rate limit"| RL["Cloudflare D1 (Rate Limits & Audit)"]
+    W -->|"Pre-redacted transcript"| AI["Workers AI (Llama 3.1 8B Fast)"]
+    AI -.->|"Auto fallback"| DET["Speaker-Aware Deterministic Planner"]
+    W -->|"Private-by-default records"| DB["Cloudflare D1 (Users, Projects, Signals)"]
+    A["Verified Admin (admin.html)"] -->|"Approve users, publish queue & master switches"| W
+    R["Repo Policy (config/public-visibility.json)"] -->|"Merged PR -> sync-visibility.yml"| W
+    DB -->|"GET /api/ci/digest (anonymized)"| DF["Dogfood Runner (.github/workflows/dogfood.yml)"]
+    DF -->|"Only on actionable proposals or E2E failures"| PR["Pull Request -> Protected main"]
 ```
 
-## How Every User Strengthens Our CI Strategy (PR-Only Governance)
+## Live Now vs. Roadmap
 
-Every user interacting with the Portal, Pair View, History, Share View, CLI, Telegram, or MCP contributes **anonymized, zero-leak usage and friction signals** (never raw transcripts, secrets, personal emails, or raw IPs) to our Cloudflare Worker + D1 telemetry engine:
+| Capability | Status | Notes |
+| --- | --- | --- |
+| Dark-studio portal with 100% client-side sample preview | **Live Now** | Zero API, D1, or AI writes before sign-in (`docs/assets/transcript-tools.js`) |
+| Google Sign-In + Admin approval queue (`pending` / `approved` / `rejected`) | **Live Now** | Managed in `docs/admin.html`; private ownership enforced in D1 |
+| Drag-and-drop transcript upload (`.txt`, `.md`, `.vtt`, `.srt`, up to 512 KB) | **Live Now** | Cue stripping and speaker turn merging in browser, Worker, and Python CLI |
+| Workers AI synthesis with pre-inference secret/PII redaction + deterministic fallback | **Live Now** | Extracts summary, speakers, decisions, open questions, `P0`/`P1`/`P2` workstreams, tooling blueprints, and prompts |
+| Sandboxed interactive HTML demo preview (`iframe sandbox="allow-scripts"`) | **Live Now** | Plus 1-click downloads for `PLAN.md`, `demo.html`, `scaffold-<slug>.sh`, and JSON |
+| Private-by-default dual-gate publishing & creator `"Request Public Showcase"` | **Live Now** | Requires repo allowlist + Admin approval + Admin master switches (`history`, `pair`, `share`, `public_demos_enabled`) |
+| Authenticated MCP JSON-RPC server & daily-rotated HMAC IP rate limiting | **Live Now** | Zero raw IPs stored; all 5 MCP write tools fail closed with `401`/`403` |
+| Actionable-only PR Dogfood Runner with D1 `pr_opened` status write-back | **Live Now** | Skips routine `info` counter bumps; opens/updates PRs only on proposals or E2E regressions |
+| Telegram bot webhook deployment | **Roadmap** | UX and command contract specified in `telegram/ONBOARDING.md` (not yet deployed) |
+| Google Calendar / Meet / Read.ai transcript sync + R2 archival | **Roadmap** | Automated meeting ingestion connectors planned after invite-only rollout |
+| Direct automated GitHub repository creation from `scaffold_private_repo` | **Roadmap** | Currently records blueprints and generates downloadable `scaffold-<slug>.sh` + `gh` CLI commands |
+| Automated Cloudflare Worker deploy workflow (`worker/` CD on push to `main`) | **Roadmap** | Worker currently deploys cleanly via `npx wrangler deploy` from `worker/` |
+| Local Google JWKS cryptographic JWT verification in Worker | **Roadmap** | Currently exchanges Google ID tokens via Worker auth verification before issuing HMAC session JWTs |
 
-1. **Edge Capture & Redaction (`worker/`)**: `POST /api/signals` scrubs sensitive patterns at the edge, deduplicates recurring friction (`pair_not_found`, `pair_stall`, `mcp_tool_error`, `share_feedback_improve`, `user_suggestion`), and builds prioritized proposals in D1 (`GET /api/ci/digest`).
-2. **Continuous E2E + Signal Triage (`.github/workflows/dogfood.yml`)**: Runs every 6 hours, on manual dispatch, or on `repository_dispatch` (`user-signal-threshold`) to run `scripts/dogfood_e2e.py` and `scripts/ci_signal_triage.py`.
-3. **Strict PR-Only Workflow Development**: Automated improvements and human updates are **never pushed directly to `main`**. Every change opens a reviewable Pull Request passing zero-leak security scans, contract validation, Python tests, and Cloudflare Workers runtime tests.
+## Access Model & Dual-Gate Privacy
 
-## How to Use (Step by Step)
+1. **Invite-only workspace:** Every new Google sign-in enters the `pending` queue until approved by the verified Admin in `admin.html` (or shown as `Declined` if rejected). First-time and pending visitors can still explore the complete 4-tab studio via **Try Sample Preview** with zero backend writes.
+2. **Private by default:** Created plans (`CTP-XXXXXX`), transcripts (redacted before inference/storage), scaffold specs, and interactive demos are strictly private to their owner and the Admin. Unauthenticated `GET /api/health` and `GET /api/ci/digest` exclude private project totals.
+3. **Dual-gate public showcase:**
+   - A creator clicks **Request Public Showcase** on an owned project (`POST /api/projects/:code/request-public`).
+   - A repo maintainer allowlists the project code in `config/public-visibility.json` via Pull Request (`python scripts/visibility_cli.py allow CTP-XXXXXX`). Merging triggers `.github/workflows/sync-visibility.yml` using `C2P_ADMIN_TOKEN`.
+   - The verified Admin turns on the desired live master switches (`history`, `pair`, `share`, and independently `public_demos_enabled`) and approves the project in `admin.html`.
+   - _Note:_ The `public_surfaces` booleans inside `config/public-visibility.json` document the conservative repo baseline and are advisory; the Admin Control Plane holds the live runtime master switches in D1.
 
-### 1. Start in the Live Browser Portal (Fastest)
-1. Open the **[Live Portal](https://maximusmaximus.github.io/conversation-to-product/)**.
-2. Paste your planning transcript (or click **Load 1-Bit Audio Example**).
-3. Click **Generate Plan & Pairing Code** to get a live `CTP-XXXXXX` code, Pair View link, and public Share link.
+## MCP Server (Hermes, Grokbot & Tooling Clients)
 
-### 2. Start from Telegram
-1. Open Telegram and start the Conversation-to-Product bot.
-2. Tap **New Project** and send your planning conversation / transcript.
-3. The bot replies with a pairing code (example: `CTP-48219A`) and direct Pair/Share links.
+- **Open (read-only):** `initialize`, `notifications/initialized`, `ping`, `tools/list`, `get_ci_digest`, and `list_history` (returns publicly dual-gated entries only unless authenticated).
+- **Bearer auth required (`Authorization: Bearer <token>`):** `create_plan`, `scaffold_private_repo`, `generate_demo`, `update_status`, and `report_signal`. Accepts a verified Admin session JWT, an approved creator session JWT (strictly scoped to owned projects), or the operator secret `OPERATOR_ADMIN_TOKEN`.
 
-### 3. Watch Progress in Pair View
-1. Open **[Pair View](https://maximusmaximus.github.io/conversation-to-product/pair.html)**.
-2. Paste your `CTP-XXXXXX` code (or click **Try CTP-1BIT01**).
-3. Watch live D1 status transitions: Planning -> Priorities -> Private Tooling -> Public Demos -> Smoke Tests -> Complete.
-
-### 4. Use Hermes Agent or Grokbot via Live MCP
-- Load `hermes/soul.md` + `hermes/SKILL.md` + `hermes/skills/*.md`, or copy `grokbot/main-prompt.md`.
-- Point your MCP client to `https://conversation-to-product-api.maxinfeld-artshow.workers.dev/mcp` (see `mcp/tools.json`).
-
-### 5. Run Locally via CLI
 ```bash
+curl -sS -X POST "https://conversation-to-product-api.maxinfeld-artshow.workers.dev/mcp" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $C2P_TOKEN" \
+  -d '{"jsonrpc":"2.0","id":"1","method":"tools/call","params":{"name":"create_plan","arguments":{"title":"Launch Checklist","transcript":"Alex: Ship MVP with CI gate by Friday.\nSam: Build CLI skill and interactive demo."}}}'
+```
+
+Full schemas live in [mcp/tools.json](mcp/tools.json). Agent personas and prompts live in `hermes/` and `grokbot/`.
+
+## Local CLI & Development
+
+Use Python 3.12+ (on Windows, substitute `py -3.12` for `python`) and Node 24+ for Worker checks:
+
+```bash
+# 1. Generate a zero-leak product package locally (.txt, .md, .vtt, or .srt)
 python scripts/pipeline_cli.py --input examples/1bit-audio-merge.md --deadline 2026-12-19
-python scripts/dogfood_e2e.py
+
+# 2. Manage the repo public showcase allowlist (commit via PR)
+python scripts/visibility_cli.py allow CTP-XXXXXX
+python scripts/visibility_cli.py revoke CTP-XXXXXX
+python scripts/visibility_cli.py status
+
+# 3. Run security scan, contract validation, smoke tests, and regression suite
 python scripts/security_scan.py --root .
 python scripts/validate_repo.py --root .
+python tests/smoke_test.py
 python -m unittest discover -s tests -p "test_*.py" -v
+python scripts/dogfood_e2e.py --skip-live
+
+# 4. Run Cloudflare Worker typegen, checks, and hermetic Vitest runtime suite
+cd worker && npm test
 ```
 
-### 6. Develop & Test the Cloudflare Worker
-```bash
-cd worker
-npm install
-npm run types
-npm run typecheck
-npm test
-```
+## Key Documents
 
----
-
-MIT licensed. Merged from `conversation-to-plan` and `conversation-to-ship`. Self-improving via Cloudflare edge telemetry and PR-reviewed dogfooding.
+- [docs/PRODUCT_DECISIONS.md](docs/PRODUCT_DECISIONS.md) — The 10 locked-in v2.0 product design decisions
+- [PROCESS.md](PROCESS.md) — End-to-end transcript-to-product operating process
+- [dogfood/README.md](dogfood/README.md) — Actionable-only user-driven CI & PR strategy
+- [dogfood/telemetry-digest.md](dogfood/telemetry-digest.md) — Current actionable CI backlog snapshot
+- [telegram/ONBOARDING.md](telegram/ONBOARDING.md) — Planned Telegram bot onboarding specification (roadmap)

@@ -22,6 +22,7 @@ jobs:
     env:
       C2P_API_URL: https://conversation-to-product-api.maxinfeld-artshow.workers.dev
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      C2P_ADMIN_TOKEN: ${{ secrets.C2P_ADMIN_TOKEN }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -32,10 +33,22 @@ jobs:
           python-version: "3.12"
 
       - name: Run continuous E2E dogfood suite (local + live Cloudflare Worker)
-        run: python scripts/dogfood_e2e.py --api-url "$C2P_API_URL" --report /tmp/dogfood-report.json
+        id: e2e
+        run: |
+          set +e
+          python scripts/dogfood_e2e.py --api-url "$C2P_API_URL" --report /tmp/dogfood-report.json
+          E2E_RC=$?
+          set -e
+          echo "exit_code=$E2E_RC" >> "$GITHUB_OUTPUT"
 
-      - name: Triage live anonymized user signals into workflow artifacts
-        run: python scripts/ci_signal_triage.py --root . --api-url "$C2P_API_URL" --pr-body-out /tmp/pr-body.md
+      - name: Triage actionable user signals & E2E regressions (zero counter churn)
+        run: |
+          python scripts/ci_signal_triage.py \
+            --root . \
+            --api-url "$C2P_API_URL" \
+            --e2e-report /tmp/dogfood-report.json \
+            --pr-body-out /tmp/pr-body.md \
+            --fingerprints-out /tmp/queued-fps.txt
 
       - name: Verify zero-leak hygiene, repo contracts, and regression tests
         run: |
@@ -44,10 +57,10 @@ jobs:
           python tests/smoke_test.py
           python -m unittest discover -s tests -p "test_*.py" -v
 
-      - name: Submit workflow improvements strictly as a Pull Request (never push to main)
+      - name: Open or update workflow PR only on actionable changes (never push to main)
         run: |
-          if [ -z "$(git status --porcelain)" ]; then
-            echo "No new user-signal workflow updates to propose."
+          if [ -z "$(git status --porcelain dogfood/ci-backlog.json dogfood/telemetry-digest.md)" ]; then
+            echo "No actionable proposal delta or E2E regression — skipping PR creation."
             exit 0
           fi
 
@@ -57,19 +70,34 @@ jobs:
 
           git checkout -B "$BRANCH"
           git add dogfood/ci-backlog.json dogfood/telemetry-digest.md
-          git commit -m "chore(ci): sync user-signal telemetry digest and improvement proposals"
+          git commit -m "chore(ci): surface actionable user-signal proposals for review"
           git push --force origin "$BRANCH"
 
-          EXISTING_PR=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
-          if [ -n "$EXISTING_PR" ]; then
-            gh pr edit "$EXISTING_PR" --body-file /tmp/pr-body.md
-            echo "Updated existing workflow review PR #$EXISTING_PR"
+          EXISTING_URL=$(gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url // empty')
+          if [ -n "$EXISTING_URL" ]; then
+            gh pr edit "$EXISTING_URL" --body-file /tmp/pr-body.md
+            PR_URL="$EXISTING_URL"
+            echo "Updated existing actionable review PR: $PR_URL"
           else
-            gh pr create \
+            PR_URL=$(gh pr create \
               --base main \
               --head "$BRANCH" \
-              --title "ci(dogfood): user-signal telemetry digest & workflow improvement proposals" \
+              --title "ci(dogfood): actionable user-signal proposals & regression triage" \
               --body-file /tmp/pr-body.md \
               --label "ci-improvement" \
-              --label "dogfood"
+              --label "dogfood")
+            echo "Opened actionable review PR: $PR_URL"
           fi
+
+          if [ -n "$C2P_ADMIN_TOKEN" ] && [ -f /tmp/queued-fps.txt ] && [ -s /tmp/queued-fps.txt ]; then
+            python scripts/ci_signal_triage.py \
+              --api-url "$C2P_API_URL" \
+              --mark-pr-opened "$PR_URL" \
+              --fingerprints-file /tmp/queued-fps.txt
+          fi
+
+      - name: Fail job if live E2E checks reported a regression
+        if: steps.e2e.outputs.exit_code != '0'
+        run: |
+          echo "Live E2E suite failed (exit code ${{ steps.e2e.outputs.exit_code }}); see triage output/PR above."
+          exit 1

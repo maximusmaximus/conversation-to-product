@@ -104,8 +104,9 @@ def run_live_worker_dogfood(api_url: str) -> List[Dict[str, Any]]:
     base = api_url.rstrip("/")
     checks: List[Dict[str, Any]] = []
 
-    # 1. Health check (must enforce private-by-default & PR-only policy)
+    # 1. Health check (must enforce private-by-default, invite-only access, and omit private project total)
     status, health = http_json(f"{base}/api/health")
+    counts = health.get("counts") or {}
     checks.append({
         "name": "worker_health",
         "ok": (
@@ -113,22 +114,59 @@ def run_live_worker_dogfood(api_url: str) -> List[Dict[str, Any]]:
             and health.get("ok") is True
             and health.get("pr_policy") == "pr-only-review-required"
             and health.get("default_visibility") == "private"
+            and health.get("access_mode") == "invite-only-approval-queue"
+            and "projects" not in counts
         ),
         "details": (
             f"HTTP {status}, version={health.get('version')}, "
-            f"default_visibility={health.get('default_visibility')}"
+            f"ai={health.get('workers_ai_enabled')}, access={health.get('access_mode')}"
         ),
     })
 
-    # 2. Public config & Google Admin auth discovery
+    # 2. Public config & Google auth discovery
     status, pub_cfg = http_json(f"{base}/api/public/config")
     checks.append({
         "name": "worker_public_config",
-        "ok": status == 200 and pub_cfg.get("defaultProjectVisibility") == "private",
+        "ok": (
+            status == 200
+            and pub_cfg.get("defaultProjectVisibility") == "private"
+            and pub_cfg.get("accessMode") == "invite-only-approval-queue"
+        ),
         "details": (
             f"HTTP {status}, googleAuthEnabled={pub_cfg.get('googleAuthEnabled')}, "
-            f"requireRepoApproval={pub_cfg.get('requireRepoApproval')}"
+            f"workersAiEnabled={pub_cfg.get('workersAiEnabled')}"
         ),
+    })
+
+    # 3. Unauthenticated project creation & MCP write tools must fail closed with 401
+    status_create, _ = http_json(
+        f"{base}/api/projects",
+        method="POST",
+        payload={"transcript": "- Unauthenticated probe must return 401"},
+    )
+    checks.append({
+        "name": "worker_create_auth_gate",
+        "ok": status_create == 401,
+        "details": f"HTTP {status_create} (unauthenticated POST /api/projects blocked)",
+    })
+
+    status_mcp_write, _ = http_json(
+        f"{base}/mcp",
+        method="POST",
+        payload={
+            "jsonrpc": "2.0",
+            "id": "dogfood-unauth-write",
+            "method": "tools/call",
+            "params": {
+                "name": "update_status",
+                "arguments": {"pairing_code": "CTP-1BIT01", "status": "complete", "progress": 100},
+            },
+        },
+    )
+    checks.append({
+        "name": "worker_mcp_write_auth_gate",
+        "ok": status_mcp_write == 401,
+        "details": f"HTTP {status_mcp_write} (unauthenticated MCP write blocked)",
     })
 
     # 3. Fail-closed private-by-default check on Pair & Share endpoints
