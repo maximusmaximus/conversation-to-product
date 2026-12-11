@@ -1,6 +1,6 @@
 /**
- * c2p-client.js — Shared browser client, Google Admin authentication,
- * top-right Admin link manager, and zero-leak User-Powered CI telemetry helper.
+ * c2p-client.js — Shared browser client, invite-only Google Sign-In + approval state,
+ * conditional top-right Admin link manager, and zero-leak CI telemetry helper.
  */
 (function (global) {
   const SESSION_KEY = "c2p_session_v1";
@@ -57,6 +57,18 @@
 
   function isAdmin() {
     return Boolean(getSession()?.user?.isAdmin);
+  }
+
+  function isApproved() {
+    const u = getSession()?.user;
+    return Boolean(u && (u.isAdmin || u.isApproved || u.approvalStatus === "approved"));
+  }
+
+  function approvalStatus() {
+    const u = getSession()?.user;
+    if (!u) return null;
+    if (u.isAdmin) return "approved";
+    return u.approvalStatus || (u.isApproved ? "approved" : "pending");
   }
 
   function onAuthChange(fn) {
@@ -225,11 +237,11 @@
     modal.innerHTML = `
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="c2p-auth-title">
         <div class="row" style="justify-content:space-between;margin-bottom:10px;">
-          <h3 id="c2p-auth-title" style="margin:0;">Sign In</h3>
+          <h3 id="c2p-auth-title" style="margin:0;">Sign In / Request Access</h3>
           <button type="button" class="btn btn-secondary btn-sm" id="c2p-auth-close">Close</button>
         </div>
         <p class="muted" style="margin-top:0;font-size:13px;">
-          Projects are <strong>private by default</strong>. Sign in with your verified Google admin account to reveal the top-right <strong>Admin</strong> control plane and manage public visibility.
+          Conversation-to-Product is <strong>invite-only and private by default</strong>. Sign in with Google to request creator access (approved inside Admin) or unlock the repository owner <strong>Admin</strong> panel.
         </p>
         <div id="c2p-google-btn-host" style="margin:14px 0;min-height:44px;"></div>
         <div id="c2p-auth-error" class="hidden"></div>
@@ -327,7 +339,7 @@
     const renderSlot = () => {
       const sess = getSession();
       if (!sess || !sess.user) {
-        slot.innerHTML = `<button type="button" class="nav-link" id="c2p-nav-signin-btn">Sign In</button>`;
+        slot.innerHTML = `<button type="button" class="nav-link signin-cta" id="c2p-nav-signin-btn">Sign In</button>`;
         const btn = document.getElementById("c2p-nav-signin-btn");
         if (btn) btn.addEventListener("click", () => openSignInModal());
         return;
@@ -336,10 +348,17 @@
       const adminLink = sess.user.isAdmin
         ? `<a class="nav-link admin-pill ${activePage === "admin" ? "active" : ""}" href="admin.html" id="c2p-nav-admin-link">Admin</a>`
         : "";
+      const st = approvalStatus();
+      const statusBadge = !sess.user.isAdmin && st === "pending"
+        ? `<span class="pill amber">Pending</span>`
+        : !sess.user.isAdmin && st === "rejected"
+        ? `<span class="pill rose">Declined</span>`
+        : "";
       const label = escapeHtml(sess.user.name || sess.user.email || "Signed In");
       slot.innerHTML = `
+        ${statusBadge}
+        <span class="dim" style="padding:0 2px;">${label}</span>
         ${adminLink}
-        <span class="dim" style="padding:0 4px;">${label}</span>
         <button type="button" class="nav-link" id="c2p-nav-signout-btn">Sign Out</button>
       `;
       const outBtn = document.getElementById("c2p-nav-signout-btn");
@@ -382,7 +401,7 @@
     const render = () => {
       const on = isTelemetryEnabled();
       el.innerHTML = `
-        <span>Community CI Loop: <strong>${on ? "Active" : "Paused"}</strong> (zero-leak anonymized signals open review PRs)</span>
+        <span>Community CI Loop: <strong>${on ? "Active" : "Paused"}</strong> (zero-leak anonymized signals open actionable PRs only)</span>
         <button type="button" class="btn btn-secondary btn-sm" id="c2p-toggle-telemetry-btn">
           ${on ? "Pause Signals" : "Enable Signals"}
         </button>
@@ -412,7 +431,9 @@
     setTelemetryEnabled,
     getSession,
     isLoggedIn,
+    isApproved,
     isAdmin,
+    approvalStatus,
     onAuthChange,
     verifySession,
     signInWithGoogleCredential,
